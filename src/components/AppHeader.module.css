@@ -47,7 +47,15 @@
 }
 
 @media (max-width: 600px) {
-  .header :global(.notification-panel) { max-height: calc(100dvh - 84px); overflow-x: hidden; overflow-y: auto; }
+  .header { z-index: 60; }
+  .header :global(.notification-panel) {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: calc(100dvh - 84px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
   .header :global(.notification-heading) { flex-wrap: wrap; }
   .header :global(.notification-heading button) { min-height: 38px; white-space: normal; }
   .header :global(.notification-item) { min-width: 0; grid-template-columns: 10px minmax(0, 1fr) 32px 8px; gap: 7px; }
