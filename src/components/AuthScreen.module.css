@@ -26,14 +26,14 @@
 @media (max-height:520px) and (min-width:561px){.screen{padding-top:72px}.screen :global(.auth-brand){top:12px}.screen :global(.auth-card){padding-top:20px;padding-bottom:20px}.screen :global(.auth-description){margin-bottom:12px}.screen :global(.auth-field){margin:9px 0}.screen :global(.auth-field input){height:40px}.screen :global(.auth-submit){height:40px}.screen :global(.auth-switch){margin:10px 0}.screen :global(.auth-privacy){padding-top:8px}}
 @media (min-height:851px) and (min-width:561px){.screen{justify-content:flex-start;padding-top:clamp(110px,18vh,190px)}.screen :global(.auth-card){width:min(520px,calc(100vw - 40px));padding:clamp(32px,3.2vw,48px)}}
 @media (min-height:851px){.screen :global(.auth-card h1){font-size:clamp(28px,2.4vw,34px)}.screen :global(.auth-description){font-size:clamp(14px,1.1vw,16px)}.screen :global(.auth-field label){font-size:clamp(13px,1vw,15px)}.screen :global(.auth-field input){height:clamp(48px,4.2vw,56px);font-size:clamp(15px,1.1vw,17px)}.screen :global(.auth-submit){height:clamp(48px,4.2vw,56px);font-size:clamp(15px,1.1vw,17px)}}
-.screen :global(.auth-brand){position:absolute;inset:auto;top:34px;left:clamp(22px,5vw,72px);align-self:auto;margin:0;z-index:1}
 .screen :global(.auth-password-input){position:relative;width:100%}
 .screen :global(.auth-password-input input){padding-right:48px}
 .screen :global(.auth-password-toggle){position:absolute;top:50%;right:5px;display:grid;width:36px;height:36px;place-items:center;transform:translateY(-50%);border:0;border-radius:8px;background:transparent;color:#85877f;cursor:pointer}
 .screen :global(.auth-password-toggle:hover){background:#f5f3ee;color:#353830}
 .screen :global(.auth-password-toggle:focus-visible){outline:2px solid #ed704c;outline-offset:1px}
 .screen :global(.auth-password-toggle svg){width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-@media (max-width:560px){.screen :global(.auth-brand){top:20px;left:18px}}
+.screen :global(.auth-brand .brand-mark){display:grid;width:42px;height:42px;flex:0 0 42px;place-items:center;border-radius:13px;background:var(--orange,#f0673c);color:#fff;font-size:23px;line-height:1}
+@media (max-width:560px){.screen :global(.auth-brand .brand-mark){width:36px;height:36px;flex-basis:36px;font-size:20px}}
 .screen{display:grid;place-items:center;justify-content:unset;align-items:unset;min-height:100dvh;height:auto;padding:32px 24px;overflow-x:hidden;overflow-y:auto}
 .screen{display:grid;place-items:center;align-items:center;justify-items:center;min-height:100dvh;height:auto;padding:24px;overflow-x:hidden;overflow-y:auto}
 .screen :global(.auth-card){width:min(440px,100%);height:fit-content;min-height:0;align-self:center;justify-self:center;padding:30px 32px}

@@ -6,8 +6,8 @@ export default function AuthScreen() {
 
   return (
     <section className={`auth-screen ${styles.screen}`} id="authScreen" aria-labelledby="authTitle">
-      <div className="auth-brand"><span className="brand-mark">獎</span><b>獎金獵人</b></div>
       <div className="auth-card">
+        <div className="auth-brand"><span className="brand-mark">獎</span><b>獎金獵人</b></div>
         <p className="auth-eyebrow">YOUR COMPETITION WORKSPACE</p>
         <h1 id="authTitle">歡迎回來</h1>
         <p className="auth-description" id="authDescription">登入帳號，繼續整理你的競賽進度。</p>
