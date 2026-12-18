@@ -18,6 +18,7 @@
 /* Zoom-safe layout */
 @media(max-width:760px){.ai-task-suggestion{flex-wrap:wrap}.ai-task-add{margin-left:25px}}
 .toast,.toast.toast-above-modal,.toast.toast-above-modal.show{width:min(320px,88vw);max-width:min(320px,88vw);min-height:44px;padding:10px 16px;font-size:14px;line-height:1.45;font-weight:500;display:grid;place-items:center}
+@media(max-width:760px){html,body,#root,.app-shell{width:100%;min-width:0}html,body{overflow-x:clip}.app-shell{overflow-x:clip}.primary-btn{min-height:48px}.secondary-btn,button{touch-action:manipulation}}
 /* Keep the chat workspace usable when desktop browser zoom reduces the CSS viewport. */
 /* Responsive login layout for phone, tablet, browser zoom, and short displays. */
 /* Match the shared in-app modal sizing and typography. */
