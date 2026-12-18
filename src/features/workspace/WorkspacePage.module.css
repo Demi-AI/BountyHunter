@@ -149,3 +149,12 @@
     margin: 0;
   }
 }
+
+/* Prevent long titles and attachment names from pushing mobile controls off-screen. */
+@media (max-width: 760px) {
+  .workspace :global(.chat-header > div:first-child) { min-width: 0; flex: 1; }
+  .workspace :global(.chat-header > div:last-child) { flex: none; }
+  .workspace :global(.chat-header h2),
+  .workspace :global(.chat-header p) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .workspace :global(.selected-file) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
