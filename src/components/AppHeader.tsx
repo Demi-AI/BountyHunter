@@ -11,7 +11,7 @@ export default function AppHeader() {
           <div id="notificationList" className="notification-list" />
         </section>
         <button className="profile" id="profileBtn" type="button" aria-expanded="false" aria-controls="accountMenu"><span id="profileInitial">獎</span><span className="profile-copy"><b id="profileName">帳號</b><small id="profileEmail" /></span><i>⌄</i></button>
-        <section className="account-menu hidden" id="accountMenu"><div><b id="accountMenuName" /><small id="accountMenuEmail" /></div><button type="button" id="editAccountBtn">編輯帳號</button><button type="button" id="logoutBtn">登出</button></section>
+        <section className="account-menu hidden" id="accountMenu"><div><b id="accountMenuName" /><small id="accountMenuEmail" /></div><button type="button" id="editAccountBtn">編輯帳號</button><button type="button" id="exportDataBtn">下載資料備份</button><button type="button" id="importDataBtn">還原資料備份</button><input id="dataBackupInput" type="file" accept="application/json,.json" hidden /><button type="button" id="logoutBtn">登出</button></section>
       </div>
     </header>
   );

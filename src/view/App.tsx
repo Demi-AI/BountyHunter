@@ -31,6 +31,37 @@ export default function App() {
     let googleReady = false;
     const google = () => (window as Window & { google?: GoogleApi }).google;
 
+    const hydrateCloudData = async (user: AppUser) => {
+      const storageKey = `bounty-hunter-state:${user.id}`;
+      const existingLocal = localStorage.getItem(storageKey) || localStorage.getItem('bounty-hunter-state');
+      const localUpdatedAtKey = `bounty-hunter-updated:${user.id}`;
+      const response = await fetch(`${api}/data`, { credentials: 'include' });
+      if (!response.ok) throw new Error('無法讀取雲端競賽資料');
+      const result = await response.json() as { state: unknown | null; updatedAt: string | null };
+      if (result.state) {
+        const localUpdatedAt = Date.parse(localStorage.getItem(localUpdatedAtKey) || '');
+        const cloudUpdatedAt = Date.parse(result.updatedAt || '');
+        if (existingLocal && Number.isFinite(localUpdatedAt) && Number.isFinite(cloudUpdatedAt) && localUpdatedAt > cloudUpdatedAt) {
+          const localSync = await fetch(`${api}/data`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: JSON.parse(existingLocal) }) });
+          if (!localSync.ok) throw new Error('無法同步此裝置較新的競賽資料');
+          return;
+        }
+        localStorage.setItem(storageKey, JSON.stringify(result.state));
+        if (result.updatedAt) localStorage.setItem(localUpdatedAtKey, result.updatedAt);
+        return;
+      }
+      if (existingLocal) {
+        const localState = JSON.parse(existingLocal);
+        const migration = await fetch(`${api}/data`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state: localState }),
+        });
+        if (!migration.ok) throw new Error('無法將此裝置的競賽資料匯入雲端');
+      }
+    };
+
     const startApp = async (user: AppUser) => {
       if (!active) return;
       signedInUser = user;
@@ -40,12 +71,18 @@ export default function App() {
       document.querySelector('#accountMenuName')!.textContent = user.name;
       document.querySelector('#accountMenuEmail')!.textContent = user.email;
       document.querySelector('#profileInitial')!.textContent = [...user.name][0] || '獎';
-      authScreen.classList.add('hidden');
-      appShell.classList.remove('hidden');
       if (!started) {
+        try {
+          await hydrateCloudData(user);
+        } catch {
+          // Keep the local copy available if the database is temporarily unreachable.
+        }
+        if (!active) return;
         started = true;
         await import('../legacy/legacyController');
       }
+      authScreen.classList.add('hidden');
+      appShell.classList.remove('hidden');
     };
 
     const renderGoogle = () => {

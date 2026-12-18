@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash, createPublicKey, randomBytes, scrypt as scryptCallback, timingSafeEqual, verify as verifySignature } from 'node:crypto';
+import { GridFSBucket } from 'mongodb';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,9 @@ const sessions = new Map();
 let accounts = [];
 let accountCollection;
 let sessionCollection;
+let appDataCollection;
+let fileMetadataCollection;
+let fileBucket;
 let googleSigningKeys = [];
 let googleSigningKeysExpiresAt = 0;
 if (process.env.NODE_ENV === 'production' && !mongoClient) {
@@ -33,11 +37,15 @@ if (mongoClient) {
   const database = mongoClient.db(process.env.MONGODB_DB || 'bountyhunter');
   accountCollection = database.collection('accounts');
   sessionCollection = database.collection('sessions');
+  appDataCollection = database.collection('appData');
+  fileMetadataCollection = database.collection('files.files');
+  fileBucket = new GridFSBucket(database, { bucketName: 'files' });
   await accountCollection.createIndex({ id: 1 }, { unique: true });
   await accountCollection.createIndex({ email: 1 }, { unique: true });
   await accountCollection.createIndex({ googleSub: 1 }, { unique: true, sparse: true });
   await sessionCollection.createIndex({ tokenHash: 1 }, { unique: true });
   await sessionCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await appDataCollection.createIndex({ accountId: 1 }, { unique: true });
 } else {
   try {
     accounts = JSON.parse(await readFile(authFile, 'utf8'));
@@ -153,6 +161,17 @@ async function readJson(req, maxBytes) {
   }
 }
 
+async function readBuffer(req, maxBytes) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) throw Object.assign(new Error('內容過大'), { status: 413 });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, total);
+}
+
 async function recognizeText(filePath, extension, tempDir) {
   if (process.platform === 'darwin') {
     const { stdout } = await runFile('swift', [ocrScript, filePath], {
@@ -196,7 +215,7 @@ const server = createServer(async (req, res) => {
   if (origin && allowedOrigins.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
   if (req.method === 'OPTIONS') return res.writeHead(origin && !allowedOrigins.includes(origin) ? 403 : 204).end();
@@ -212,6 +231,83 @@ const server = createServer(async (req, res) => {
   if (req.url === '/api/auth/me' && req.method === 'GET') {
     const account = await currentUser(req);
     return res.writeHead(account ? 200 : 401).end(JSON.stringify(account ? { user: publicUser(account) } : { error: '尚未登入' }));
+  }
+
+  const requestUrl = new URL(req.url || '/', 'http://localhost');
+  if (requestUrl.pathname === '/api/files' && ['GET', 'PUT', 'DELETE'].includes(req.method || '')) {
+    try {
+      const account = await currentUser(req);
+      if (!account) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
+      if (!fileBucket || !fileMetadataCollection) return res.writeHead(503).end(JSON.stringify({ error: '雲端檔案儲存目前無法使用' }));
+      if (req.method === 'GET' && !requestUrl.searchParams.has('name')) {
+        const files = await fileMetadataCollection.find({ 'metadata.accountId': account.id }, { projection: { filename: 1, length: 1, 'metadata.folderId': 1 } }).toArray();
+        return res.writeHead(200).end(JSON.stringify({ files: files.map(file => ({ name: file.filename, folderId: file.metadata.folderId, size: file.length })) }));
+      }
+      const name = requestUrl.searchParams.get('name') || req.headers['x-file-name']?.toString() || '';
+      if (req.method === 'DELETE' && !name) {
+        const files = await fileMetadataCollection.find({ 'metadata.accountId': account.id }, { projection: { _id: 1 } }).toArray();
+        for (const file of files) await fileBucket.delete(file._id);
+        return res.writeHead(200).end(JSON.stringify({ ok: true }));
+      }
+      const folderId = Number(requestUrl.searchParams.get('folderId') || req.headers['x-folder-id']);
+      if (!name || name.length > 240 || !Number.isSafeInteger(folderId) || folderId < 0) return res.writeHead(400).end(JSON.stringify({ error: '檔案名稱或競賽資料夾無效' }));
+      const filter = { filename: name, 'metadata.accountId': account.id, 'metadata.folderId': folderId };
+      const previous = await fileMetadataCollection.findOne(filter);
+      if (req.method === 'GET') {
+        if (!previous) return res.writeHead(404).end(JSON.stringify({ error: '找不到雲端原始檔案' }));
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+        const stream = fileBucket.openDownloadStream(previous._id);
+        stream.on('error', error => { if (!res.headersSent) res.writeHead(404).end(JSON.stringify({ error: '找不到雲端原始檔案' })); else res.destroy(error); });
+        return stream.pipe(res);
+      }
+      if (req.method === 'DELETE') {
+        if (previous) await fileBucket.delete(previous._id);
+        return res.writeHead(200).end(JSON.stringify({ ok: true }));
+      }
+      const content = await readBuffer(req, 18 * 1024 * 1024);
+      if (!content.length) return res.writeHead(400).end(JSON.stringify({ error: '檔案不可空白' }));
+      const accountSize = await fileMetadataCollection.aggregate([
+        { $match: { 'metadata.accountId': account.id } },
+        { $group: { _id: null, total: { $sum: '$length' } } },
+      ]).toArray();
+      const total = Number(accountSize[0]?.total || 0) - Number(previous?.length || 0) + content.length;
+      if (total > 100 * 1024 * 1024) return res.writeHead(413).end(JSON.stringify({ error: '雲端附件已達每帳號 100 MB 上限，請先移除不需要的檔案。' }));
+      const upload = fileBucket.openUploadStream(name, { metadata: { accountId: account.id, folderId, contentType: req.headers['content-type'] || 'application/octet-stream' } });
+      await new Promise((resolve, reject) => { upload.once('finish', resolve); upload.once('error', reject); upload.end(content); });
+      if (previous) await fileBucket.delete(previous._id);
+      return res.writeHead(200).end(JSON.stringify({ ok: true, size: content.length }));
+    } catch (error) {
+      const status = error.status || 500;
+      return res.writeHead(status).end(JSON.stringify({ error: status === 413 ? '單一附件不可超過 18 MB' : '雲端附件處理失敗' }));
+    }
+  }
+
+  if (req.url === '/api/data' && (req.method === 'GET' || req.method === 'PUT')) {
+    try {
+      const account = await currentUser(req);
+      if (!account) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
+      if (req.method === 'GET') {
+        const saved = await appDataCollection?.findOne({ accountId: account.id });
+        return res.writeHead(200).end(JSON.stringify({ state: saved?.state || null, updatedAt: saved?.updatedAt || null }));
+      }
+      if (!appDataCollection) return res.writeHead(503).end(JSON.stringify({ error: '雲端資料庫目前無法使用' }));
+      const data = await readJson(req, 8 * 1024 * 1024);
+      const state = data?.state;
+      if (!state || typeof state !== 'object' || !Array.isArray(state.folders) || !state.chats || typeof state.chats !== 'object' || Array.isArray(state.chats)) {
+        return res.writeHead(400).end(JSON.stringify({ error: '競賽資料格式無效' }));
+      }
+      const updatedAt = new Date();
+      await appDataCollection.updateOne(
+        { accountId: account.id },
+        { $set: { state, updatedAt }, $setOnInsert: { accountId: account.id } },
+        { upsert: true },
+      );
+      return res.writeHead(200).end(JSON.stringify({ ok: true, updatedAt }));
+    } catch (error) {
+      const status = error.status || 500;
+      return res.writeHead(status).end(JSON.stringify({ error: status === 413 ? '資料量超過雲端保存上限' : '雲端資料保存失敗，資料仍保留在目前裝置' }));
+    }
   }
 
   if (req.url === '/api/auth/profile' && req.method === 'PATCH') {

@@ -1,6 +1,6 @@
 # 免費上線
 
-此專案以 Render Free Docker Web Service 提供網站、API 與 Linux 中文 OCR，使用 MongoDB Atlas Free cluster 保存帳號與登入工作階段。Render 本機檔案系統是暫存的；永久資料只寫入 MongoDB。部署 Blueprint 不會建立付費服務、磁碟或資料庫。
+此專案以 Render Free Docker Web Service 提供網站、API 與 Linux 中文 OCR，使用 MongoDB Atlas Free cluster 保存帳號、登入工作階段、競賽資料與附件原始檔。Render 本機檔案系統是暫存的；永久資料只寫入 MongoDB。部署 Blueprint 不會建立付費服務、磁碟或資料庫。
 
 ## 設定 MongoDB Atlas
 
@@ -17,7 +17,9 @@ Atlas Free cluster 提供 512 MB 儲存；若 30 天都沒有連線，Atlas 會�
 3. 建立服務後，複製 Render 顯示的 outbound IP CIDR 到 Atlas Network Access，等 Render 部署完成。
 4. 在 Google Cloud Console 的 OAuth 用戶端，將 Render 網址加入 **Authorized JavaScript origins**，再測試註冊、登入、AI 對話與 OCR。
 
-帳號與工作階段使用 MongoDB；競賽資料、聊天、原始附件仍保存在使用者瀏覽器的 localStorage/IndexedDB。本機瀏覽器資料不會自動搬到新網域。首次在正式網址使用時要建立帳號；若想帶入既有資料，需另做匯出/匯入流程。
+帳號、工作階段、競賽資料、聊天與原始附件使用 MongoDB。既有瀏覽器資料會在第一次登入時匯入雲端；原始附件會從該裝置的 IndexedDB 補上傳，請首次登入後保持頁面開啟直到同步完成。每個帳號的雲端附件上限為 100 MB，單一檔案上限為 18 MB；Atlas Free cluster 整體容量為 512 MB，請定期下載備份並刪除不需要的檔案。
+
+在帳號選單選 **下載資料備份** 可下載包含競賽資料、聊天、筆記與原始附件的 JSON 檔；選 **還原資料備份** 可將備份匯入目前帳號並取代現有競賽資料。請將備份檔保存在安全位置，因為其中可能含有私人的競賽文件與對話內容。雲端同步採用最新保存版本；若同一帳號同時在多個裝置編輯，較晚同步的整份資料可能覆蓋較早版本，重要修改前建議先下載備份。
 
 ## 本機開發
 
