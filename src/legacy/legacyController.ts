@@ -8,8 +8,12 @@ type Chat={id:number;title:string;messages:Message[];deadline?:string;color?:str
 type Folder={id:number;name:string;date:string;color:string;files:StoredFile[];notes:string|Note[];todos:Todo[];status?:'active'|'expired'|'completed'};
 type AppState={folders:Folder[];current:Folder|null;chats:Record<number,Chat[]>;currentChat:number|null;selectedFiles:string[];uploadAsAttachment:boolean};
 type InteractiveElement=HTMLElement&{dismissTimer?:ReturnType<typeof setTimeout>;[key:string]:any};
-// Reserved IDs used only by the original built-in demo folders. Never reused by user-created folders.
-const legacyDemoFolderIds = new Set([1, 2, 3, 4]);
+const builtInDemoFolders:Folder[]=[
+  {id:1,name:'中化智匯盃',date:'2026-11-18',color:'#d7dfc8',files:['2026 智匯盃競賽簡章.pdf','提案格式範本.docx','品牌識別.jpg'],notes:'報名網址：https://example.com/apply\n聯絡窗口：innovation@example.com',todos:[{t:'完成線上報名資料',done:false},{t:'確認團隊成員名單',done:false},{t:'上傳提案企劃書',done:true,at:'2026/11/09 21:30'}]},
+  {id:2,name:'AI 創新應用挑戰賽',date:'2026-11-24',color:'#d9d3e6',files:['競賽辦法.pdf','數據集說明.xlsx'],notes:'',todos:[{t:'閱讀競賽辦法',done:true,at:'2026/11/08 14:20'},{t:'建立初版模型',done:false}]},
+  {id:3,name:'青年永續提案競賽',date:'2026-12-05',color:'#eed8cc',files:['永續提案簡章.pdf'],notes:'主題方向：循環包裝',todos:[{t:'安排團隊討論',done:false}]},
+  {id:4,name:'校園創業之星',date:'',color:'#d7e3e2',files:[],notes:'',todos:[]},
+];
 const state:AppState={folders:[],current:null,chats:{},currentChat:null,selectedFiles:[],uploadAsAttachment:false};
 const accountId=(window as Window & {__APP_USER?:{id:string}}).__APP_USER?.id||'local',stateStorageKey=`bounty-hunter-state:${accountId}`;
 try{let savedValue=localStorage.getItem(stateStorageKey);if(!savedValue){savedValue=localStorage.getItem('bounty-hunter-state');if(savedValue){localStorage.setItem(stateStorageKey,savedValue);localStorage.removeItem('bounty-hunter-state')}}const saved=JSON.parse(savedValue||'null');if(saved?.folders)state.folders=saved.folders;if(saved?.chats)state.chats=saved.chats}catch{}
@@ -161,8 +165,9 @@ folderFilterMenu.onclick=e=>{const option=(e.target as Element|null)?.closest<HT
 document.addEventListener('click',e=>{if(!(e.target as Element|null)?.closest('#folderStatusFilterMenu')&&!(e.target as Element|null)?.closest('#folderStatusFilterBtn'))closeFolderFilter()});
 $('#folderGridView').onclick=()=>{folderView='grid';$('#folderGridView').classList.add('active');$('#folderListView').classList.remove('active');renderHome()};
 $('#folderListView').onclick=()=>{folderView='list';$('#folderListView').classList.add('active');$('#folderGridView').classList.remove('active');renderHome()};
-async function cleanupDemoDataAndSyncFiles(){const removed=state.folders.filter(folder=>legacyDemoFolderIds.has(folder.id));if(removed.length){const removedIds=new Set(removed.map(folder=>folder.id));state.folders=state.folders.filter(folder=>!removedIds.has(folder.id));removed.forEach(folder=>delete state.chats[folder.id]);persistState();renderHome();await Promise.all([...removedIds].map(folderId=>deleteOriginalFilesForFolder(accountId,folderId)))}const count=await syncOriginalFilesToCloud(accountId);if(count)toast(`${count} 個舊附件已同步到雲端`)}
-void cleanupDemoDataAndSyncFiles().catch(()=>toast('示範資料已清除；部分舊附件未能刪除，請稍後重試。'));
+function isPristineDemoFolder(folder:Folder){const demo=builtInDemoFolders.find(item=>item.id===folder.id);return Boolean(demo&&folder.name===demo.name&&folder.date===demo.date&&folder.color===demo.color&&folder.status===undefined&&JSON.stringify(folder.files)===JSON.stringify(demo.files)&&JSON.stringify(folder.notes)===JSON.stringify(demo.notes)&&JSON.stringify(folder.todos)===JSON.stringify(demo.todos)&&!(state.chats[folder.id]?.length))}
+async function cleanupDemoDataAndSyncFiles(){const removed=state.folders.filter(isPristineDemoFolder);if(removed.length){const removedIds=new Set(removed.map(folder=>folder.id));state.folders=state.folders.filter(folder=>!removedIds.has(folder.id));removed.forEach(folder=>delete state.chats[folder.id]);persistState();renderHome();await Promise.all(removed.map(folder=>deleteOriginalFilesForFolder(accountId,folder.id)))}await syncOriginalFilesToCloud(accountId)}
+void cleanupDemoDataAndSyncFiles().catch(()=>{});
 renderHome();
 const sharedRoute=location.hash.match(/^#folder-(\d+)-chat-(\d+)$/);if(sharedRoute){const folderId=Number(sharedRoute[1]),chatId=Number(sharedRoute[2]);if(state.folders.some(folder=>folder.id===folderId)){openFolder(folderId);if(initChats(folderId).some(chat=>chat.id===chatId)){state.currentChat=chatId;renderChats();renderMessages()}}}
 
