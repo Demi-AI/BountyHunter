@@ -334,11 +334,30 @@ const server = createServer(async (req, res) => {
       if (!folder || !chat) return res.writeHead(404).end(JSON.stringify({ error: '找不到要分享的對話' }));
       const token = randomBytes(24).toString('base64url');
       const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      await sharedChatCollection.insertOne({ token, folderName: String(folder.name).slice(0, 160), chatTitle: String(chat.title || '對話').slice(0, 160), messages: (Array.isArray(chat.messages) ? chat.messages : []).slice(-100).map(message => ({ role: message.role === 'ai' ? 'ai' : 'user', text: String(message.text || '').slice(0, 30000) })), createdAt: new Date(), expiresAt });
+      await sharedChatCollection.insertOne({ token, accountId: account.id, folderName: String(folder.name).slice(0, 160), chatTitle: String(chat.title || '對話').slice(0, 160), messages: (Array.isArray(chat.messages) ? chat.messages : []).slice(-100).map(message => ({ role: message.role === 'ai' ? 'ai' : 'user', text: String(message.text || '').slice(0, 30000) })), createdAt: new Date(), expiresAt });
       return res.writeHead(201).end(JSON.stringify({ token, expiresAt }));
     } catch (error) {
       return res.writeHead(error.status || 500).end(JSON.stringify({ error: '建立分享連結失敗' }));
     }
+  }
+  if (requestUrl.pathname === '/api/shares' && req.method === 'GET') {
+    try {
+      const account = await currentUser(req);
+      if (!account) return res.writeHead(401).end(JSON.stringify({ error: '請先登入' }));
+      if (!sharedChatCollection) return res.writeHead(503).end(JSON.stringify({ error: '分享服務目前無法使用' }));
+      const shares = await sharedChatCollection.find({ accountId: account.id, expiresAt: { $gt: new Date() } }, { projection: { _id: 0, token: 1, folderName: 1, chatTitle: 1, createdAt: 1, expiresAt: 1 } }).sort({ createdAt: -1 }).limit(100).toArray();
+      return res.writeHead(200).end(JSON.stringify({ shares }));
+    } catch { return res.writeHead(500).end(JSON.stringify({ error: '無法讀取分享連結' })); }
+  }
+  const shareManageMatch = requestUrl.pathname.match(/^\/api\/shares\/([A-Za-z0-9_-]{20,80})$/);
+  if (shareManageMatch && req.method === 'DELETE') {
+    try {
+      const account = await currentUser(req);
+      if (!account) return res.writeHead(401).end(JSON.stringify({ error: '請先登入' }));
+      if (!sharedChatCollection) return res.writeHead(503).end(JSON.stringify({ error: '分享服務目前無法使用' }));
+      await sharedChatCollection.deleteOne({ accountId: account.id, token: shareManageMatch[1] });
+      return res.writeHead(200).end(JSON.stringify({ ok: true }));
+    } catch { return res.writeHead(500).end(JSON.stringify({ error: '撤銷分享連結失敗' })); }
   }
   const sharedChatMatch = requestUrl.pathname.match(/^\/api\/shares\/([A-Za-z0-9_-]{20,80})$/);
   if (sharedChatMatch && req.method === 'GET') {
