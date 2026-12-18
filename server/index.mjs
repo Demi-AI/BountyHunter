@@ -324,17 +324,25 @@ const server = createServer(async (req, res) => {
     try {
       const account = await currentUser(req);
       if (!account) return res.writeHead(401).end(JSON.stringify({ error: '請先登入再建立分享連結' }));
-      if (!sharedChatCollection || !appDataCollection) return res.writeHead(503).end(JSON.stringify({ error: '分享服務目前無法使用' }));
-      const input = await readJson(req, 8 * 1024);
-      const folderId = Number(input.folderId), chatId = Number(input.chatId);
-      if (!Number.isSafeInteger(folderId) || !Number.isSafeInteger(chatId)) return res.writeHead(400).end(JSON.stringify({ error: '對話資料無效' }));
-      const saved = await appDataCollection.findOne({ accountId: account.id }, { projection: { state: 1 } });
-      const folder = saved?.state?.folders?.find(item => Number(item.id) === folderId);
-      const chat = saved?.state?.chats?.[folderId]?.find(item => Number(item.id) === chatId);
-      if (!folder || !chat) return res.writeHead(404).end(JSON.stringify({ error: '找不到要分享的對話' }));
+      if (!sharedChatCollection) return res.writeHead(503).end(JSON.stringify({ error: '分享服務目前無法使用' }));
+      const input = await readJson(req, 1024 * 1024);
+      const folderName = typeof input.folderName === 'string' ? input.folderName.trim() : '';
+      const chatTitle = typeof input.chatTitle === 'string' ? input.chatTitle.trim() : '';
+      if (!folderName || folderName.length > 160 || !chatTitle || chatTitle.length > 160 || !Array.isArray(input.messages) || input.messages.length > 100) {
+        return res.writeHead(400).end(JSON.stringify({ error: '分享內容格式無效' }));
+      }
+      let messageBytes = 0;
+      const messages = input.messages.map(message => {
+        if (!message || !['user', 'ai'].includes(message.role) || typeof message.text !== 'string' || message.text.length > 30000) {
+          throw Object.assign(new Error('分享訊息格式無效'), { status: 400 });
+        }
+        messageBytes += Buffer.byteLength(message.text);
+        if (messageBytes > 900 * 1024) throw Object.assign(new Error('分享內容過大'), { status: 413 });
+        return { role: message.role, text: message.text };
+      });
       const token = randomBytes(24).toString('base64url');
       const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      await sharedChatCollection.insertOne({ token, accountId: account.id, folderName: String(folder.name).slice(0, 160), chatTitle: String(chat.title || '對話').slice(0, 160), messages: (Array.isArray(chat.messages) ? chat.messages : []).slice(-100).map(message => ({ role: message.role === 'ai' ? 'ai' : 'user', text: String(message.text || '').slice(0, 30000) })), createdAt: new Date(), expiresAt });
+      await sharedChatCollection.insertOne({ token, accountId: account.id, folderName, chatTitle, messages, createdAt: new Date(), expiresAt });
       return res.writeHead(201).end(JSON.stringify({ token, expiresAt }));
     } catch (error) {
       return res.writeHead(error.status || 500).end(JSON.stringify({ error: '建立分享連結失敗' }));
