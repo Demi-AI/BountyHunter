@@ -448,6 +448,7 @@
     min-height: 64px !important;
     max-height: 64px !important;
     box-sizing: border-box;
+    margin: 0 !important;
     align-items: center;
     justify-content: center;
     padding: 8px !important;
@@ -480,6 +481,7 @@
     min-height: 64px !important;
     max-height: 64px !important;
     box-sizing: border-box;
+    margin: 0 !important;
     align-items: center;
     justify-content: center;
     padding: 8px;

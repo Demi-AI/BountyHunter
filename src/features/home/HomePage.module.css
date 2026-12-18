@@ -155,3 +155,22 @@
   .home :global(.folder-grid:not(.list-view) .folder-edit-trigger) { width: 36px; height: 36px; }
   .home :global(.folder-grid:not(.list-view) .folder-status-trigger) { min-height: 36px; padding: 6px 9px; font-size: 12px; }
 }
+
+/* Anchor the upcoming-deadline menu to its own trigger, not the whole rail. */
+.home :global(.deadline-filter-control) { position: relative; flex: none; }
+.home :global(.deadline-filter-control .deadline-filter-menu) {
+  top: calc(100% + 7px);
+  right: 0;
+  left: auto;
+}
+
+@media (max-width: 600px) {
+  .home :global(.rail-head) { position: relative; z-index: 30; }
+  .home :global(.deadline-filter-control .deadline-filter-menu) {
+    width: min(190px, calc(100vw - 28px));
+    height: auto;
+    max-height: min(220px, 45dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
