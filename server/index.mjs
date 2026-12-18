@@ -281,13 +281,20 @@ const server = createServer(async (req, res) => {
       const password = String(data.password || '');
       const account = await findAccount({ email });
       if (!account) return res.writeHead(401).end(JSON.stringify({ error: '電子郵件或密碼不正確' }));
+      if (typeof account.salt !== 'string' || typeof account.passwordHash !== 'string') {
+        const message = account.googleSub || account.provider === 'google'
+          ? '此帳號使用 Google 登入，請點選上方的 Google 登入按鈕。'
+          : '此帳號尚未設定電子郵件密碼登入，請使用原本的登入方式。';
+        return res.writeHead(401).end(JSON.stringify({ error: message }));
+      }
       const candidate = Buffer.from(await scrypt(password, account.salt, 64));
       const expected = Buffer.from(account.passwordHash, 'hex');
       if (candidate.length !== expected.length || !timingSafeEqual(candidate, expected)) return res.writeHead(401).end(JSON.stringify({ error: '電子郵件或密碼不正確' }));
       await setSession(res, account);
       return res.writeHead(200).end(JSON.stringify({ user: publicUser(account) }));
     } catch (error) {
-      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || '登入失敗' }));
+      console.error('Email/password login failed:', error);
+      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.status ? error.message : '登入服務暫時無法使用，請稍後再試。' }));
     }
   }
 
