@@ -439,6 +439,14 @@
     align-items: stretch;
     gap: 8px;
   }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) .modal-actions),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) .modal-actions) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 64px;
+    align-items: stretch;
+    gap: 8px;
+  }
   .modalBackdrop :global(.modal-card .modal-actions button) {
     display: flex;
     flex: initial;
