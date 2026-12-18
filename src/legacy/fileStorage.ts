@@ -50,16 +50,16 @@ export async function getOriginalFile(accountId: string, folderId: number, fileN
 }
 
 export async function deleteOriginalFile(accountId: string, folderId: number, fileName: string): Promise<void> {
+  const query = new URLSearchParams({ folderId: String(folderId), name: fileName });
+  const response = await fetch(`/api/files?${query}`, { method: 'DELETE', credentials: 'include' });
+  if (!response.ok && response.status !== 404) throw new Error('雲端原始檔案刪除失敗');
   const db = await database();
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('originals', 'readwrite');
     transaction.objectStore('originals').delete(storageKey(accountId, folderId, fileName));
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error || new Error('無法刪除原始檔案'));
+    transaction.onerror = () => reject(transaction.error || new Error('無法刪除本機原始檔案'));
   });
-  const query = new URLSearchParams({ folderId: String(folderId), name: fileName });
-  const response = await fetch(`/api/files?${query}`, { method: 'DELETE', credentials: 'include' });
-  if (!response.ok && response.status !== 404) throw new Error('雲端原始檔案刪除失敗');
 }
 
 export async function uploadOriginalFileToCloud(folderId: number, file: File): Promise<void> {
