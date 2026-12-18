@@ -91,16 +91,21 @@
 
 @media (max-width: 560px) {
   .screen {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
     width: 100%;
-    padding: max(12px, env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+    min-height: 100svh;
+    padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
     overflow-x: hidden;
     overflow-y: auto;
   }
   .screen :global(.auth-card) {
     width: 100%;
+    max-width: 440px;
     max-height: none;
-    margin: 0 auto;
+    margin: auto;
     padding: 22px 18px;
     overflow: visible;
   }
