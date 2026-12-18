@@ -50,6 +50,10 @@ if (mongoClient) {
   await appDataCollection.createIndex({ accountId: 1 }, { unique: true });
   await sharedChatCollection.createIndex({ token: 1 }, { unique: true });
   await sharedChatCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await sharedChatCollection.createIndex(
+    { accountId: 1, folderId: 1, chatId: 1 },
+    { unique: true, partialFilterExpression: { folderId: { $type: 'number' }, chatId: { $type: 'number' } } },
+  );
 } else {
   try {
     accounts = JSON.parse(await readFile(authFile, 'utf8'));
@@ -328,7 +332,9 @@ const server = createServer(async (req, res) => {
       const input = await readJson(req, 1024 * 1024);
       const folderName = typeof input.folderName === 'string' ? input.folderName.trim() : '';
       const chatTitle = typeof input.chatTitle === 'string' ? input.chatTitle.trim() : '';
-      if (!folderName || folderName.length > 160 || !chatTitle || chatTitle.length > 160 || !Array.isArray(input.messages) || input.messages.length > 100) {
+      const folderId = Number.isSafeInteger(input.folderId) && input.folderId > 0 ? input.folderId : null;
+      const chatId = Number.isSafeInteger(input.chatId) && input.chatId > 0 ? input.chatId : null;
+      if (!folderName || folderName.length > 160 || !chatTitle || chatTitle.length > 160 || folderId === null || chatId === null || !Array.isArray(input.messages) || input.messages.length > 100) {
         return res.writeHead(400).end(JSON.stringify({ error: '分享內容格式無效' }));
       }
       let messageBytes = 0;
@@ -340,10 +346,38 @@ const server = createServer(async (req, res) => {
         if (messageBytes > 900 * 1024) throw Object.assign(new Error('分享內容過大'), { status: 413 });
         return { role: message.role, text: message.text };
       });
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const shareFilter = { accountId: account.id, folderId, chatId };
+      const shareFields = { folderName, chatTitle, messages, updatedAt: now, expiresAt };
+
+      // Adopt an older title-matched link so the first share after this update
+      // does not create a second link for a conversation that already has one.
+      const legacyShare = await sharedChatCollection.findOne(
+        { accountId: account.id, folderName, chatTitle, folderId: { $exists: false }, chatId: { $exists: false }, expiresAt: { $gt: now } },
+        { sort: { createdAt: -1 } },
+      );
+      if (legacyShare) {
+        await sharedChatCollection.updateOne({ _id: legacyShare._id }, { $set: { ...shareFields, folderId, chatId } });
+        await sharedChatCollection.deleteMany({ accountId: account.id, folderName, chatTitle, folderId: { $exists: false }, chatId: { $exists: false }, _id: { $ne: legacyShare._id } });
+        return res.writeHead(200).end(JSON.stringify({ token: legacyShare.token, expiresAt, reused: true }));
+      }
+
       const token = randomBytes(24).toString('base64url');
-      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      await sharedChatCollection.insertOne({ token, accountId: account.id, folderName, chatTitle, messages, createdAt: new Date(), expiresAt });
-      return res.writeHead(201).end(JSON.stringify({ token, expiresAt }));
+      let upserted = false;
+      try {
+        const result = await sharedChatCollection.updateOne(
+          shareFilter,
+          { $set: shareFields, $setOnInsert: { token, accountId: account.id, folderId, chatId, createdAt: now } },
+          { upsert: true },
+        );
+        upserted = result.upsertedCount === 1;
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        await sharedChatCollection.updateOne(shareFilter, { $set: shareFields });
+      }
+      const share = await sharedChatCollection.findOne(shareFilter, { projection: { _id: 0, token: 1, expiresAt: 1 } });
+      return res.writeHead(upserted ? 201 : 200).end(JSON.stringify({ token: share.token, expiresAt: share.expiresAt, reused: !upserted }));
     } catch (error) {
       return res.writeHead(error.status || 500).end(JSON.stringify({ error: '建立分享連結失敗' }));
     }
