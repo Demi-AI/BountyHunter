@@ -2,24 +2,22 @@ services:
   - type: web
     name: bounty-hunter
     runtime: docker
-    plan: starter
+    plan: free
     region: singapore
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
-    disk:
-      name: bounty-hunter-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
       - key: API_HOST
         value: 0.0.0.0
-      - key: ACCOUNT_FILE
-        value: /var/data/accounts.json
+      - key: MONGODB_DB
+        value: bountyhunter
       - key: COOKIE_SAME_SITE
         value: Lax
+      - key: MONGODB_URI
+        sync: false
       - key: LLM_URL
         sync: false
       - key: LLM_MODEL

@@ -1,25 +1,24 @@
-# 上線部署
+# 免費上線
 
-本專案以 Render Docker Web Service 部署前端與 API。同一個服務提供 `/api`、靜態網頁和 `/healthz`；帳號資料寫到掛載磁碟 `/var/data/accounts.json`。單一掛載磁碟限制服務維持單一 instance，符合目前 JSON 帳號儲存方式。
+此專案以 Render Free Docker Web Service 提供網站、API 與 Linux 中文 OCR，使用 MongoDB Atlas Free cluster 保存帳號與登入工作階段。Render 本機檔案系統是暫存的；永久資料只寫入 MongoDB。部署 Blueprint 不會建立付費服務、磁碟或資料庫。
 
-## 部署前準備
+## 設定 MongoDB Atlas
 
-1. 將專案推送到你自己的 GitHub repository。不要提交 `.env`、`server/data/accounts.json` 或任何 API key。
-2. 在 Render 選 **New → Blueprint**，連接 repository，確認 `render.yaml` 中的 `LLM_URL`、`LLM_MODEL`、`LLM_API_KEY` 是由 Render 要求安全輸入的值。
-3. 使用新的模型服務 API key。專案本機 `.env` 裡的舊 key 不應搬到雲端，建議先在模型服務撤銷並重發。
-4. 建立 Blueprint 時會建立付費 Docker Web Service 與 1 GB persistent disk；帳號資料會存於該磁碟。Render 的磁碟不可供多個 instance 共用。
-5. 部署成功後，從 Render 顯示的 `onrender.com` 網址開啟網站，確認 `/healthz` 回應狀態為 `ok`、登入、AI 對話、檔案文字辨識與重新啟動後帳號仍存在。
+1. 建立 MongoDB Atlas Free cluster（M0），建立一個只對 `bountyhunter` 資料庫有 `readWrite` 權限的 database user。
+2. 在 Atlas 的 Network Access 加入 Render 服務的 outbound IP CIDR。服務建立後，在 Render 服務頁面選 **Connect → Outbound** 查看 IP 範圍；不要為了方便把 Atlas 開放到 `0.0.0.0/0`。
+3. 複製 Atlas 的 `mongodb+srv://` 連線字串，將密碼中的特殊字元依 URL 編碼。
 
-## Google 登入
+Atlas Free cluster 提供 512 MB 儲存；若 30 天都沒有連線，Atlas 會暫停叢集，之後可在 Atlas 恢復。Render 免費服務閒置 15 分鐘後會休眠，喚醒可能需要約一分鐘。登入工作階段存在 MongoDB，因此休眠或重新部署不會清除登入資料。
 
-目前使用既有 Google OAuth Web client ID。部署後需在 Google Cloud Console 的 OAuth 用戶端，將 Render 網址加入 **Authorized JavaScript origins**。使用自訂網域時也要加入該網域。網站不使用 Google redirect URI，登入按鈕以 Google Identity Services 在前端取得憑證，再由 API 驗簽。
+## 部署到 Render
 
-## 自訂網域
+1. 將程式推送到 GitHub repository，然後在 Render 選 **New → Blueprint** 並連接此 repository。
+2. 在 Blueprint 建立過程中，將 `MONGODB_URI` 填入 Atlas 連線字串。這是密鑰，只輸入 Render 的 Secret 欄位，不要提交到 Git 或貼在聊天裡。
+3. 建立服務後，複製 Render 顯示的 outbound IP CIDR 到 Atlas Network Access，等 Render 部署完成。
+4. 在 Google Cloud Console 的 OAuth 用戶端，將 Render 網址加入 **Authorized JavaScript origins**，再測試註冊、登入、AI 對話與 OCR。
 
-在 Render 服務設定新增網域，依 Render 顯示的 DNS 記錄設定網域商。HTTPS 憑證就緒後，再把網域加入 Google OAuth 的 Authorized JavaScript origins。
+帳號與工作階段使用 MongoDB；競賽資料、聊天、原始附件仍保存在使用者瀏覽器的 localStorage/IndexedDB。本機瀏覽器資料不會自動搬到新網域。首次在正式網址使用時要建立帳號；若想帶入既有資料，需另做匯出/匯入流程。
 
-## 資料與安全
+## 本機開發
 
-- 本機帳號檔與瀏覽器內的競賽資料不會自動搬到雲端。部署後需建立帳號；IndexedDB 原始附件也只留在目前使用者的瀏覽器。
-- 目前帳號資料採單機 JSON 檔，Render persistent disk 必須保留，且服務需維持單 instance。若未來要水平擴充或多人正式營運，應遷移到託管資料庫與伺服器端檔案儲存。
-- `.env` 僅供本機使用。正式密鑰請放在 Render Environment，並使用新發的 API key。
+不設定 `MONGODB_URI` 時，API 會沿用 `server/data/accounts.json` 作為本機開發儲存。正式環境若未設定 MongoDB，伺服器會停止啟動，避免把帳號寫進重啟會清空的暫存檔案。

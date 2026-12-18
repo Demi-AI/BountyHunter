@@ -3,11 +3,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { createPublicKey, randomBytes, scrypt as scryptCallback, timingSafeEqual, verify as verifySignature } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, scrypt as scryptCallback, timingSafeEqual, verify as verifySignature } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import OpenCC from 'opencc-js';
+import { MongoClient } from 'mongodb';
 
 const runFile = promisify(execFile);
 const scrypt = promisify(scryptCallback);
@@ -15,36 +16,79 @@ const ocrScript = fileURLToPath(new URL('./ocr.swift', import.meta.url));
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const authFile = resolve(process.env.ACCOUNT_FILE || fileURLToPath(new URL('./data/accounts.json', import.meta.url)));
 const staticRoot = join(projectRoot, 'dist');
+const mongoClient = process.env.MONGODB_URI ? new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10_000 }) : null;
 const googleClientId = '997833592060-rucgjao05ie75qovd9k5f9ciev5nbs8d.apps.googleusercontent.com';
 const toTraditionalChinese = OpenCC.Converter({ from: 'cn', to: 'twp' });
 const sessions = new Map();
 let accounts = [];
+let accountCollection;
+let sessionCollection;
 let googleSigningKeys = [];
 let googleSigningKeysExpiresAt = 0;
-try {
-  accounts = JSON.parse(await readFile(authFile, 'utf8'));
-  if (!Array.isArray(accounts)) throw new Error('帳號資料格式錯誤');
-} catch (error) {
-  if (error.code !== 'ENOENT') throw error;
+if (process.env.NODE_ENV === 'production' && !mongoClient) {
+  throw new Error('正式環境需要設定 MONGODB_URI，避免帳號寫入會消失的本機檔案。');
+}
+if (mongoClient) {
+  await mongoClient.connect();
+  const database = mongoClient.db(process.env.MONGODB_DB || 'bountyhunter');
+  accountCollection = database.collection('accounts');
+  sessionCollection = database.collection('sessions');
+  await accountCollection.createIndex({ id: 1 }, { unique: true });
+  await accountCollection.createIndex({ email: 1 }, { unique: true });
+  await accountCollection.createIndex({ googleSub: 1 }, { unique: true, sparse: true });
+  await sessionCollection.createIndex({ tokenHash: 1 }, { unique: true });
+  await sessionCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+} else {
+  try {
+    accounts = JSON.parse(await readFile(authFile, 'utf8'));
+    if (!Array.isArray(accounts)) throw new Error('帳號資料格式錯誤');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
 }
 
-async function saveAccounts() {
+async function saveLocalAccounts() {
   await mkdir(dirname(authFile), { recursive: true });
   const temporaryFile = `${authFile}.${process.pid}.tmp`;
   await writeFile(temporaryFile, JSON.stringify(accounts, null, 2), { mode: 0o600 });
   await rename(temporaryFile, authFile);
 }
+async function findAccount(filter) {
+  if (accountCollection) return accountCollection.findOne(filter);
+  return accounts.find(account => Object.entries(filter).every(([key, value]) => account[key] === value));
+}
+async function saveAccount(account) {
+  if (accountCollection) {
+    const { _id, ...storedAccount } = account;
+    await accountCollection.updateOne({ id: account.id }, { $set: storedAccount });
+    return;
+  }
+  const index = accounts.findIndex(item => item.id === account.id);
+  if (index < 0) accounts.push(account);
+  else accounts[index] = account;
+  await saveLocalAccounts();
+}
+async function createAccount(account) {
+  if (accountCollection) await accountCollection.insertOne(account);
+  else {
+    accounts.push(account);
+    await saveLocalAccounts();
+  }
+}
 function cookieValue(req, name) {
   return (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith(`${name}=`))?.slice(name.length + 1);
 }
-function currentUser(req) {
+function sessionHash(token) { return createHash('sha256').update(token).digest('hex'); }
+async function currentUser(req) {
   const token = cookieValue(req, 'bh_session');
-  const session = sessions.get(token);
-  if (session && session.expiresAt <= Date.now()) {
+  const session = sessionCollection
+    ? token ? await sessionCollection.findOne({ tokenHash: sessionHash(token), expiresAt: { $gt: new Date() } }) : undefined
+    : sessions.get(token);
+  if (session && new Date(session.expiresAt).getTime() <= Date.now()) {
     sessions.delete(token);
     return undefined;
   }
-  return accounts.find(account => account.id === session?.userId);
+  return session ? findAccount({ id: session.userId }) : undefined;
 }
 function publicUser(account) { return { id: account.id, email: account.email, name: account.name }; }
 async function getGoogleSigningKey(kid) {
@@ -86,9 +130,11 @@ async function verifyGoogleCredential(token) {
   }
   return { sub: String(claims.sub), email: String(claims.email).trim().toLowerCase(), name: String(claims.name || claims.email.split('@')[0]).trim().slice(0, 40) };
 }
-function setSession(res, account) {
+async function setSession(res, account) {
   const token = randomBytes(32).toString('base64url');
-  sessions.set(token, { userId: account.id, expiresAt: Date.now() + 30 * 86400000 });
+  const expiresAt = new Date(Date.now() + 30 * 86400000);
+  if (sessionCollection) await sessionCollection.insertOne({ tokenHash: sessionHash(token), userId: account.id, expiresAt });
+  else sessions.set(token, { userId: account.id, expiresAt: expiresAt.getTime() });
   const sameSite = process.env.COOKIE_SAME_SITE || 'Lax';
   const secure = process.env.NODE_ENV === 'production' || sameSite.toLowerCase() === 'none' ? '; Secure' : '';
   res.setHeader('Set-Cookie', `bh_session=${token}; HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=2592000${secure}`);
@@ -164,20 +210,20 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.url === '/api/auth/me' && req.method === 'GET') {
-    const account = currentUser(req);
+    const account = await currentUser(req);
     return res.writeHead(account ? 200 : 401).end(JSON.stringify(account ? { user: publicUser(account) } : { error: '尚未登入' }));
   }
 
   if (req.url === '/api/auth/profile' && req.method === 'PATCH') {
     try {
-      const account = currentUser(req);
+      const account = await currentUser(req);
       if (!account) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
       const data = await readJson(req, 4 * 1024);
       const name = String(data.name || '').trim();
       if (!name) return res.writeHead(400).end(JSON.stringify({ error: '顯示名稱不能空白' }));
       if ([...name].length > 40) return res.writeHead(400).end(JSON.stringify({ error: '顯示名稱最多 40 個字' }));
       account.name = name;
-      await saveAccounts();
+      await saveAccount(account);
       return res.writeHead(200).end(JSON.stringify({ user: publicUser(account) }));
     } catch (error) {
       return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || '帳號資料更新失敗' }));
@@ -188,20 +234,21 @@ const server = createServer(async (req, res) => {
     try {
       const data = await readJson(req, 20 * 1024);
       const identity = await verifyGoogleCredential(data.credential);
-      let account = accounts.find(item => item.googleSub === identity.sub);
+      let account = await findAccount({ googleSub: identity.sub });
       if (!account) {
-        account = accounts.find(item => item.email === identity.email);
+        account = await findAccount({ email: identity.email });
         if (account) {
           return res.writeHead(409).end(JSON.stringify({ error: '這個電子郵件已有帳號，請先使用原本的登入方式。' }));
         }
         account = { id: randomBytes(16).toString('hex'), email: identity.email, name: identity.name, googleSub: identity.sub, provider: 'google', createdAt: new Date().toISOString() };
-        accounts.push(account);
-        await saveAccounts();
+        await createAccount(account);
       }
-      setSession(res, account);
+      await setSession(res, account);
       return res.writeHead(200).end(JSON.stringify({ user: publicUser(account) }));
     } catch (error) {
-      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || 'Google 登入失敗' }));
+      const status = error.status || (error.code === 11000 ? 409 : 500);
+      const message = error.code === 11000 ? '這個電子郵件已有帳號，請先使用原本的登入方式。' : error.message || 'Google 登入失敗';
+      return res.writeHead(status).end(JSON.stringify({ error: message }));
     }
   }
 
@@ -213,16 +260,17 @@ const server = createServer(async (req, res) => {
       const name = String(data.name || '').trim().slice(0, 40) || email.split('@')[0];
       if (!/^\S+@\S+\.\S+$/.test(email)) return res.writeHead(400).end(JSON.stringify({ error: '請輸入有效的電子郵件地址' }));
       if (password.length < 8) return res.writeHead(400).end(JSON.stringify({ error: '密碼至少需要 8 個字元' }));
-      if (accounts.some(account => account.email === email)) return res.writeHead(409).end(JSON.stringify({ error: '這個電子郵件已經註冊' }));
+      if (await findAccount({ email })) return res.writeHead(409).end(JSON.stringify({ error: '這個電子郵件已經註冊' }));
       const salt = randomBytes(16).toString('hex');
       const passwordHash = (await scrypt(password, salt, 64)).toString('hex');
       const account = { id: randomBytes(16).toString('hex'), email, name, salt, passwordHash, createdAt: new Date().toISOString() };
-      accounts.push(account);
-      await saveAccounts();
-      setSession(res, account);
+      await createAccount(account);
+      await setSession(res, account);
       return res.writeHead(201).end(JSON.stringify({ user: publicUser(account) }));
     } catch (error) {
-      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || '建立帳號失敗' }));
+      const status = error.status || (error.code === 11000 ? 409 : 500);
+      const message = error.code === 11000 ? '這個電子郵件已經註冊' : error.message || '建立帳號失敗';
+      return res.writeHead(status).end(JSON.stringify({ error: message }));
     }
   }
 
@@ -231,12 +279,12 @@ const server = createServer(async (req, res) => {
       const data = await readJson(req, 16 * 1024);
       const email = String(data.email || '').trim().toLowerCase();
       const password = String(data.password || '');
-      const account = accounts.find(item => item.email === email);
+      const account = await findAccount({ email });
       if (!account) return res.writeHead(401).end(JSON.stringify({ error: '電子郵件或密碼不正確' }));
       const candidate = Buffer.from(await scrypt(password, account.salt, 64));
       const expected = Buffer.from(account.passwordHash, 'hex');
       if (candidate.length !== expected.length || !timingSafeEqual(candidate, expected)) return res.writeHead(401).end(JSON.stringify({ error: '電子郵件或密碼不正確' }));
-      setSession(res, account);
+      await setSession(res, account);
       return res.writeHead(200).end(JSON.stringify({ user: publicUser(account) }));
     } catch (error) {
       return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || '登入失敗' }));
@@ -246,12 +294,13 @@ const server = createServer(async (req, res) => {
   if (req.url === '/api/auth/logout' && req.method === 'POST') {
     const token = cookieValue(req, 'bh_session');
     if (token) sessions.delete(token);
+    if (token && sessionCollection) await sessionCollection.deleteOne({ tokenHash: sessionHash(token) });
     res.setHeader('Set-Cookie', 'bh_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
     return res.writeHead(200).end(JSON.stringify({ ok: true }));
   }
 
   if (req.url === '/api/ocr' && req.method === 'POST') {
-    if (!currentUser(req)) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
+    if (!await currentUser(req)) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
     let tempDir;
     try {
       const data = await readJson(req, 26 * 1024 * 1024);
@@ -284,7 +333,7 @@ const server = createServer(async (req, res) => {
 
   if (req.url === '/api/chat' && req.method === 'POST') {
     try {
-      if (!currentUser(req)) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
+      if (!await currentUser(req)) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
       const data = await readJson(req, 1024 * 1024);
       if (!process.env.LLM_URL || !process.env.LLM_MODEL) {
         return res.writeHead(503).end(JSON.stringify({ error: '請設定 LLM_URL、LLM_MODEL 與 LLM_API_KEY' }));
