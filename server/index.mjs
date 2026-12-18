@@ -25,6 +25,7 @@ let accounts = [];
 let accountCollection;
 let sessionCollection;
 let appDataCollection;
+let sharedChatCollection;
 let fileMetadataCollection;
 let fileBucket;
 let googleSigningKeys = [];
@@ -38,6 +39,7 @@ if (mongoClient) {
   accountCollection = database.collection('accounts');
   sessionCollection = database.collection('sessions');
   appDataCollection = database.collection('appData');
+  sharedChatCollection = database.collection('sharedChats');
   fileMetadataCollection = database.collection('files.files');
   fileBucket = new GridFSBucket(database, { bucketName: 'files' });
   await accountCollection.createIndex({ id: 1 }, { unique: true });
@@ -46,6 +48,8 @@ if (mongoClient) {
   await sessionCollection.createIndex({ tokenHash: 1 }, { unique: true });
   await sessionCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   await appDataCollection.createIndex({ accountId: 1 }, { unique: true });
+  await sharedChatCollection.createIndex({ token: 1 }, { unique: true });
+  await sharedChatCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 } else {
   try {
     accounts = JSON.parse(await readFile(authFile, 'utf8'));
@@ -313,6 +317,39 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       const status = error.status || 500;
       return res.writeHead(status).end(JSON.stringify({ error: status === 413 ? '資料量超過雲端保存上限' : '雲端資料保存失敗，資料仍保留在目前裝置' }));
+    }
+  }
+
+  if (requestUrl.pathname === '/api/shares' && req.method === 'POST') {
+    try {
+      const account = await currentUser(req);
+      if (!account) return res.writeHead(401).end(JSON.stringify({ error: '請先登入再建立分享連結' }));
+      if (!sharedChatCollection || !appDataCollection) return res.writeHead(503).end(JSON.stringify({ error: '分享服務目前無法使用' }));
+      const input = await readJson(req, 8 * 1024);
+      const folderId = Number(input.folderId), chatId = Number(input.chatId);
+      if (!Number.isSafeInteger(folderId) || !Number.isSafeInteger(chatId)) return res.writeHead(400).end(JSON.stringify({ error: '對話資料無效' }));
+      const saved = await appDataCollection.findOne({ accountId: account.id }, { projection: { state: 1 } });
+      const folder = saved?.state?.folders?.find(item => Number(item.id) === folderId);
+      const chat = saved?.state?.chats?.[folderId]?.find(item => Number(item.id) === chatId);
+      if (!folder || !chat) return res.writeHead(404).end(JSON.stringify({ error: '找不到要分享的對話' }));
+      const token = randomBytes(24).toString('base64url');
+      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      await sharedChatCollection.insertOne({ token, folderName: String(folder.name).slice(0, 160), chatTitle: String(chat.title || '對話').slice(0, 160), messages: (Array.isArray(chat.messages) ? chat.messages : []).slice(-100).map(message => ({ role: message.role === 'ai' ? 'ai' : 'user', text: String(message.text || '').slice(0, 30000) })), createdAt: new Date(), expiresAt });
+      return res.writeHead(201).end(JSON.stringify({ token, expiresAt }));
+    } catch (error) {
+      return res.writeHead(error.status || 500).end(JSON.stringify({ error: '建立分享連結失敗' }));
+    }
+  }
+  const sharedChatMatch = requestUrl.pathname.match(/^\/api\/shares\/([A-Za-z0-9_-]{20,80})$/);
+  if (sharedChatMatch && req.method === 'GET') {
+    try {
+      if (!sharedChatCollection) return res.writeHead(503).end(JSON.stringify({ error: '分享服務目前無法使用' }));
+      const share = await sharedChatCollection.findOne({ token: sharedChatMatch[1], expiresAt: { $gt: new Date() } }, { projection: { _id: 0, token: 0, expiresAt: 0 } });
+      if (!share) return res.writeHead(404).end(JSON.stringify({ error: '分享連結不存在或已過期' }));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.writeHead(200).end(JSON.stringify(share));
+    } catch {
+      return res.writeHead(500).end(JSON.stringify({ error: '讀取分享內容失敗' }));
     }
   }
 
