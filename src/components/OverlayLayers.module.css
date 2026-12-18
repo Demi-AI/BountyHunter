@@ -429,22 +429,64 @@
 }
 
 @media (max-width: 560px) {
+  /* Keep action buttons consistent across every mobile dialog. */
   .modalBackdrop :global(.modal-card .modal-actions) {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
-    justify-content: flex-end;
+    justify-content: initial;
     align-items: stretch;
+    gap: 8px;
   }
   .modalBackdrop :global(.modal-card .modal-actions button) {
-    flex: 1 1 108px;
+    display: flex;
+    flex: initial;
+    width: 100%;
     min-width: 0;
+    min-height: 48px;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 8px;
+    font-size: 14px !important;
+    line-height: 1.35;
     white-space: normal;
     overflow-wrap: anywhere;
-    line-height: 1.35;
+    text-align: center;
+  }
+  .modalBackdrop :global(.modal-card:has(#deleteCurrentChat) .modal-actions) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .modalBackdrop :global(.modal-card:has(#deleteCurrentChat) #deleteCurrentChat) { margin-right: 0; }
   .modalBackdrop :global(.library-choice) { min-width: 0; flex-wrap: wrap; }
   .modalBackdrop :global(.library-choice b) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-  .accountDialog :global(footer) { justify-content: stretch; }
-  .accountDialog :global(footer button) { flex: 1 1 108px; min-width: 0; white-space: normal; }
+  .accountDialog :global(footer) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: initial;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .accountDialog :global(footer button) {
+    display: flex;
+    flex: initial;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 8px;
+    font-size: 14px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .modalBackdrop :global(.modal-card:has(#deleteCurrentChat) .modal-actions) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
