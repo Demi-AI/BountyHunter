@@ -7,7 +7,7 @@ export default function HomePage() {
         <div className="rail-head"><span>近期截止</span><button id="deadlineFilterBtn" type="button" aria-label="篩選近期截止競賽" aria-expanded="false">☷</button></div>
         <div id="deadlineFilterMenu" className="deadline-filter-menu hidden" role="group" aria-label="截止日期篩選"><button type="button" data-deadline-filter="all">全部即將截止</button><button type="button" data-deadline-filter="3">未來三天截止</button><button type="button" data-deadline-filter="7">未來七天截止</button><button type="button" data-deadline-filter="14">未來兩週截止</button><button type="button" data-deadline-filter="21">未來三週截止</button><button type="button" data-deadline-filter="30">未來一個月截止</button></div>
         <div id="deadlineList" className="deadline-list" />
-        <div className="rail-tip"><span>✦</span><p><b>本週優先</b><br />有 2 項競賽即將截止</p></div>
+        <div className="rail-tip"><span>✦</span><p><b>截止提醒</b><br />建立競賽資料夾後，這裡會顯示近期截止資訊。</p></div>
       </aside>
       <section className="home-content">
         <div className="hero"><div><p className="eyebrow">YOUR COMPETITION WORKSPACE</p><h1>把好點子，<em>送上舞台。</em></h1><p>集中管理簡章、AI 對話與報名任務，不再錯過任何截止日。</p></div><button className="primary-btn" id="createFolderBtn"><span>＋</span>建立競賽資料夾</button></div>

@@ -117,3 +117,21 @@ export async function clearOriginalFiles(accountId: string): Promise<void> {
     transaction.onerror = () => reject(transaction.error || new Error('無法清除舊附件'));
   });
 }
+
+export async function deleteOriginalFilesForFolder(accountId: string, folderId: number): Promise<void> {
+  const query = new URLSearchParams({ folderId: String(folderId) });
+  const response = await fetch(`/api/files?${query}`, { method: 'DELETE', credentials: 'include' });
+  if (!response.ok) throw new Error('無法刪除舊示範附件');
+  const db = await database();
+  const originals = await new Promise<StoredOriginal[]>((resolve, reject) => {
+    const request = db.transaction('originals', 'readonly').objectStore('originals').getAll();
+    request.onsuccess = () => resolve((request.result as StoredOriginal[]).filter(item => item.key.startsWith(`${accountId}:${folderId}:`)));
+    request.onerror = () => reject(request.error || new Error('無法讀取本機附件'));
+  });
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction('originals', 'readwrite');
+    for (const item of originals) transaction.objectStore('originals').delete(item.key);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error || new Error('無法刪除本機附件'));
+  });
+}

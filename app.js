@@ -1,9 +1,4 @@
-const state={folders:[
-  {id:1,name:'中化智匯盃',date:'2026-11-18',color:'#d7dfc8',files:['2026 智匯盃競賽簡章.pdf','提案格式範本.docx','品牌識別.jpg'],notes:'報名網址：https://example.com/apply\n聯絡窗口：innovation@example.com',todos:[{t:'完成線上報名資料',done:false},{t:'確認團隊成員名單',done:false},{t:'上傳提案企劃書',done:true,at:'2026/11/09 21:30'}]},
-  {id:2,name:'AI 創新應用挑戰賽',date:'2026-11-24',color:'#d9d3e6',files:['競賽辦法.pdf','數據集說明.xlsx'],notes:'',todos:[{t:'閱讀競賽辦法',done:true,at:'2026/11/08 14:20'},{t:'建立初版模型',done:false}]},
-  {id:3,name:'青年永續提案競賽',date:'2026-12-05',color:'#eed8cc',files:['永續提案簡章.pdf'],notes:'主題方向：循環包裝',todos:[{t:'安排團隊討論',done:false}]},
-  {id:4,name:'校園創業之星',date:'',color:'#d7e3e2',files:[],notes:'',todos:[]}
-],current:null,chats:{},currentChat:null,selectedFile:null};
+const state={folders:[],current:null,chats:{},currentChat:null,selectedFile:null};
 const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 function days(date){if(!date)return 999;return Math.ceil((new Date(date+'T23:59:59')-new Date())/86400000)}
 function fmt(date){return date?date.replaceAll('-','/'):'尚未設定'}
