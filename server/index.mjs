@@ -246,12 +246,11 @@ const server = createServer(async (req, res) => {
       const name = requestUrl.searchParams.get('name') || req.headers['x-file-name']?.toString() || '';
       if (req.method === 'DELETE' && !name) {
         const folderParam = requestUrl.searchParams.get('folderId');
+        if (folderParam === null) return res.writeHead(400).end(JSON.stringify({ error: '請指定要刪除附件的競賽資料夾' }));
         const deleteFilter = { 'metadata.accountId': account.id };
-        if (folderParam !== null) {
-          const deleteFolderId = Number(folderParam);
-          if (!Number.isSafeInteger(deleteFolderId) || deleteFolderId < 0) return res.writeHead(400).end(JSON.stringify({ error: '競賽資料夾無效' }));
-          deleteFilter['metadata.folderId'] = deleteFolderId;
-        }
+        const deleteFolderId = Number(folderParam);
+        if (!Number.isSafeInteger(deleteFolderId) || deleteFolderId < 0) return res.writeHead(400).end(JSON.stringify({ error: '競賽資料夾無效' }));
+        deleteFilter['metadata.folderId'] = deleteFolderId;
         const files = await fileMetadataCollection.find(deleteFilter, { projection: { _id: 1 } }).toArray();
         for (const file of files) await fileBucket.delete(file._id);
         return res.writeHead(200).end(JSON.stringify({ ok: true }));
