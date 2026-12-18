@@ -384,6 +384,7 @@
   .workspace :global(.workspace-mobile-back) {
     display: grid;
     flex: 0 0 38px;
+    align-self: center;
     place-items: center;
     width: 38px;
     height: 40px;
@@ -393,6 +394,7 @@
     color: #454a42;
     font-size: 22px;
     line-height: 1;
+    transform: translateY(3px);
     -webkit-tap-highlight-color: transparent;
   }
   .workspace :global(.workspace-mobile-back:active) { background: #f0efe9; }
