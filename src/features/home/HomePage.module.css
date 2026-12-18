@@ -10,11 +10,6 @@
 .home :global(.folder-grid:not(.list-view) .folder-card[data-id]){padding-bottom:0}.home :global(.folder-grid:not(.list-view) .folder-card[data-id] .folder-status-control){top:165px;bottom:auto}.home :global(.folder-status-trigger){display:inline-flex;align-items:center;justify-content:center;gap:5px;line-height:1.2}.home :global(.folder-status-trigger span){display:inline-block;line-height:1;vertical-align:middle}
 .home :global(.rail-head #deadlineFilterBtn span:last-child){transform:translateY(-3px)}
 .home :global(.folder-status-trigger span){transform:translateY(-3px)}
-.home :global(.folder-grid:not(.list-view) .folder-card){display:block;width:100%;height:214px;min-width:0;box-sizing:border-box;font:inherit}
-.home :global(.folder-grid:not(.list-view) .folder-card .folder-shape){height:158px;box-sizing:border-box}
-.home :global(.folder-grid.list-view .folder-card){height:auto}
-@media (max-width:720px){.home :global(.folder-grid:not(.list-view) .folder-card){height:184px}.home :global(.folder-grid:not(.list-view) .folder-shape){height:125px}}
-@media (max-width:420px){.home :global(.folder-grid:not(.list-view) .folder-card){height:179px}.home :global(.folder-grid:not(.list-view) .folder-shape){height:120px}}
 .home :global(.folder-status-filter .filter-trigger span){transform:translateY(-3px)}
 .home :global(.folder-status-filter .filter-trigger span){transform:translateY(-7px)}
 .home :global(.folder-status-trigger){min-height:34px;padding:6px 10px;font-size:12px;gap:6px}.home :global(.folder-status-trigger span){font-size:15px}
