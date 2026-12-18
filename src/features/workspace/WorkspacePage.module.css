@@ -429,3 +429,23 @@
   .workspace :global(.chat-actions) { gap: 3px; }
   .workspace :global(.chat-actions .icon-btn) { flex-basis: 31px; width: 31px; height: 36px; }
 }
+
+@media (max-width: 760px) {
+  .workspace :global(.chat-header),
+  .workspace :global(.chat-heading),
+  .workspace :global(.chat-actions) { min-width: 0; max-width: 100%; }
+  .workspace :global(.chat-actions .icon-btn) { min-width: 0; padding: 0; }
+  .workspace :global(.workspace-mobile-back) { flex-shrink: 0; }
+  .workspace :global(.panel-title > div b) { overflow: hidden; text-overflow: ellipsis; }
+  .workspace :global(.mini-add),
+  .workspace :global(.new-chat-btn),
+  .workspace :global(.text-btn),
+  .workspace :global(.todo-row button),
+  .workspace :global(.inline-edit-actions button) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .workspace :global(.todo-row button),
+  .workspace :global(.inline-edit-actions button) { min-height: 40px; }
+  .workspace :global(.file-row) { grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .workspace :global(.file-row button),
+  .workspace :global(.history-row .history-menu) { min-width: 40px; min-height: 40px; }
+  .workspace :global(.inline-edit-actions) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+}

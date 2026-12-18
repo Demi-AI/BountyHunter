@@ -106,3 +106,22 @@
   .home :global(.section-head) { flex-wrap: wrap; }
   .home :global(.folder-toolbar) { width: 100%; justify-content: flex-end; }
 }
+
+/* Keep folder controls in their own row on phones so labels never collide. */
+@media (max-width: 600px) {
+  .home :global(.section-head) { flex-wrap: wrap; }
+  .home :global(.folder-toolbar) {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .home :global(.folder-status-filter .filter-trigger) { min-height: 40px; padding: 8px 11px; font-size: 13px; }
+  .home :global(.view-controls) { display: flex; flex: none; }
+  .home :global(.view-controls button) { min-width: 40px; min-height: 40px; padding: 7px 10px; }
+  .home :global(.folder-status-control) { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .home :global(.folder-edit-trigger) { width: 40px; height: 40px; }
+  .home :global(.folder-status-trigger) { min-height: 40px; padding: 7px 11px; font-size: 13px; }
+  .home :global(.folder-status-menu) { min-width: 140px; max-width: calc(100vw - 32px); }
+}

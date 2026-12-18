@@ -427,3 +427,24 @@
   .modalBackdrop :global(.modal-card:has(#chatTitleInput) .color-options span) { width: 30px; height: 30px; }
   .modalBackdrop :global(.modal-card .modal-actions button) { flex: 1 1 auto; }
 }
+
+@media (max-width: 560px) {
+  .modalBackdrop :global(.modal-card .modal-actions) {
+    display: flex;
+    width: 100%;
+    justify-content: flex-end;
+    align-items: stretch;
+  }
+  .modalBackdrop :global(.modal-card .modal-actions button) {
+    flex: 1 1 108px;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .modalBackdrop :global(.modal-card:has(#deleteCurrentChat) #deleteCurrentChat) { margin-right: 0; }
+  .modalBackdrop :global(.library-choice) { min-width: 0; flex-wrap: wrap; }
+  .modalBackdrop :global(.library-choice b) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .accountDialog :global(footer) { justify-content: stretch; }
+  .accountDialog :global(footer button) { flex: 1 1 108px; min-width: 0; white-space: normal; }
+}
