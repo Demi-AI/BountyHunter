@@ -186,10 +186,14 @@
   }
   .modalBackdrop :global(.modal-card:has(#confirmFolder) input[type=date]::-webkit-date-and-time-value),
   .modalBackdrop :global(.modal-card:has(#chatTitleInput) input[type=date]::-webkit-date-and-time-value) {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
     min-height: 0;
-    height: auto;
+    height: 100%;
     padding: 0;
     text-align: left;
+    line-height: normal;
   }
   .modalBackdrop :global(.modal-card:has(#confirmFolder) input[type=date]::-webkit-calendar-picker-indicator),
   .modalBackdrop :global(.modal-card:has(#chatTitleInput) input[type=date]::-webkit-calendar-picker-indicator) {
