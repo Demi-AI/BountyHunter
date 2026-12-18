@@ -34,6 +34,44 @@
 .screen :global(.auth-password-toggle svg){width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .screen :global(.auth-brand .brand-mark){display:grid;width:42px;height:42px;flex:0 0 42px;place-items:center;border-radius:13px;background:var(--orange,#f0673c);color:#fff;font-size:23px;line-height:1}
 @media (max-width:560px){.screen :global(.auth-brand .brand-mark){width:36px;height:36px;flex-basis:36px;font-size:20px}}
+
+@media (max-width: 560px) {
+  .screen {
+    display: block;
+    width: 100%;
+    min-height: 100svh;
+    padding: max(70px, calc(24px + env(safe-area-inset-top))) 14px calc(20px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .screen :global(.auth-brand) { top: max(14px, env(safe-area-inset-top)); left: 16px; gap: 9px; font-size: 15px; }
+  .screen :global(.auth-brand .brand-mark) { width: 36px; height: 36px; flex-basis: 36px; font-size: 20px; }
+  .screen :global(.auth-card) {
+    width: 100%;
+    max-height: none;
+    margin: 0 auto;
+    padding: 22px 18px;
+    border-radius: 18px;
+  }
+  .screen :global(.auth-eyebrow) { font-size: 9px; letter-spacing: .15em; }
+  .screen :global(.auth-card h1) { font-size: 24px; }
+  .screen :global(.auth-description) { font-size: 13px; line-height: 1.6; margin: 6px 0 18px; }
+  .screen :global(.auth-field) { margin: 13px 0; }
+  .screen :global(.auth-field input) { box-sizing: border-box; width: 100%; min-width: 0; height: 46px; font-size: 16px; }
+  .screen :global(.auth-password-input) { min-width: 0; }
+  .screen :global(.auth-password-input input) { padding-right: 48px; }
+  .screen :global(.auth-password-toggle) { flex: none; width: 42px; height: 42px; }
+  .screen :global(.google-signin-button) { max-width: 100%; overflow: hidden; }
+  .screen :global(.auth-divider) { gap: 8px; margin: 14px 0; }
+  .screen :global(.auth-submit) { height: 46px; }
+  .screen :global(.auth-switch) { line-height: 1.6; }
+}
+
+@media (max-width: 360px) {
+  .screen { padding-inline: 10px; }
+  .screen :global(.auth-card) { padding-inline: 15px; }
+  .screen :global(.auth-eyebrow) { letter-spacing: .1em; }
+}
 .screen{display:grid;place-items:center;justify-content:unset;align-items:unset;min-height:100dvh;height:auto;padding:32px 24px;overflow-x:hidden;overflow-y:auto}
 .screen{display:grid;place-items:center;align-items:center;justify-items:center;min-height:100dvh;height:auto;padding:24px;overflow-x:hidden;overflow-y:auto}
 .screen :global(.auth-card){width:min(440px,100%);height:fit-content;min-height:0;align-self:center;justify-self:center;padding:30px 32px}
@@ -50,3 +88,25 @@
 .screen :global(.auth-divider){display:flex;align-items:center;gap:12px;margin:17px 0;color:#969990;font-size:12px}
 .screen :global(.auth-divider::before){content:"";height:1px;flex:1;background:#e9e7df}
 .screen :global(.auth-divider::after){content:"";height:1px;flex:1;background:#e9e7df}
+
+@media (max-width: 560px) {
+  .screen {
+    display: block;
+    width: 100%;
+    padding: max(12px, env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .screen :global(.auth-card) {
+    width: 100%;
+    max-height: none;
+    margin: 0 auto;
+    padding: 22px 18px;
+    overflow: visible;
+  }
+  .screen :global(.auth-brand) {
+    position: static;
+    inset: auto;
+    margin: 0 0 22px;
+  }
+}

@@ -252,3 +252,178 @@
     font-size: 15px;
   }
 }
+
+/* Phone dialogs: fit the viewport and keep every action reachable. */
+@media (max-width: 560px) {
+  .modalBackdrop {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modalBackdrop :global(.modal-card) {
+    width: min(100%, 460px);
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 22px 18px;
+    overflow: hidden;
+    border-radius: 20px;
+  }
+  .modalBackdrop :global(.modal-card > #modalContent) {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    max-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 2px 8px 0;
+  }
+  .modalBackdrop :global(.modal-card:has(.all-items-list)) {
+    height: min(78dvh, 620px);
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .modalBackdrop :global(.modal-card:has(.all-items-list) > #modalContent) { overflow: hidden; }
+  .modalBackdrop :global(.modal-card:has(.all-items-list) .all-items-list) {
+    min-width: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder)),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput)) {
+    width: min(100%, 460px);
+    height: auto;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 22px 18px;
+    overflow: hidden;
+  }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) > #modalContent),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) > #modalContent) {
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modalBackdrop :global(.modal-card h2) { max-width: calc(100% - 34px); font-size: 21px; line-height: 1.4; }
+  .modalBackdrop :global(.modal-card > #modalContent > p) { font-size: 13px; line-height: 1.6; }
+  .modalBackdrop :global(.modal-card .form-group) { margin: 13px 0; }
+  .modalBackdrop :global(.modal-card .form-group label) { font-size: 13px; line-height: 1.5; }
+  .modalBackdrop :global(.modal-card .form-group input:not([type=radio]):not([type=color])),
+  .modalBackdrop :global(.modal-card .form-group select),
+  .modalBackdrop :global(.modal-card .form-group textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    font-size: 16px !important;
+  }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) input[type=date]),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) input[type=date]) {
+    height: 48px !important;
+    min-height: 48px !important;
+    max-height: 48px;
+    padding: 0 10px !important;
+    line-height: normal;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) input[type=date]::-webkit-date-and-time-value),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) input[type=date]::-webkit-date-and-time-value) {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    line-height: normal;
+  }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) .color-options),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) .color-options) {
+    display: grid;
+    grid-template-columns: repeat(5, 34px);
+    grid-auto-rows: 34px;
+    gap: 8px;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 3px;
+  }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) .color-options label),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) .color-options label),
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) .color-options span),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) .color-options span) {
+    width: 34px;
+    height: 34px;
+  }
+  .modalBackdrop :global(.modal-card .custom-color-controls) { flex-wrap: wrap; gap: 8px; }
+  .modalBackdrop :global(.modal-card .modal-actions) {
+    position: sticky;
+    bottom: -8px;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 12px 0 4px;
+    background: #fff;
+  }
+  .modalBackdrop :global(.modal-card .modal-actions button) {
+    min-height: 44px;
+    max-width: 100%;
+    padding: 9px 13px;
+    font-size: 14px;
+  }
+  .modalBackdrop :global(.modal-card:has(#downloadChatTxt)),
+  .modalBackdrop :global(.modal-card:has([data-download-file])) {
+    width: min(100%, 460px);
+    height: auto;
+    min-height: 0;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 22px 18px;
+  }
+  .modalBackdrop :global(.modal-card:has(#downloadChatTxt) .modal-actions),
+  .modalBackdrop :global(.modal-card:has([data-download-file]) .modal-actions) { justify-content: flex-end; }
+  .modalBackdrop :global(.chat-archive-heading) { gap: 8px; padding-right: 30px; }
+  .modalBackdrop :global(.chat-archive-heading h2) { font-size: 20px; }
+  .modalBackdrop :global(.chat-archive-add) { min-height: 40px; padding: 8px 10px; font-size: 13px; }
+  .modalBackdrop :global(.chat-archive-row) { gap: 7px; padding: 8px; }
+  .modalBackdrop :global(.chat-archive-copy b) { white-space: normal; overflow-wrap: anywhere; }
+  .modalBackdrop :global(.note-downloads) { flex-wrap: wrap; }
+  .modalBackdrop :global(.file-delete-btn),
+  .modalBackdrop :global(.history-menu),
+  .modalBackdrop :global(.todo-row button) { opacity: 1; }
+
+  .accountDialog {
+    width: calc(100vw - 24px);
+    max-width: 460px;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin: auto;
+    padding: 22px 18px;
+    border-radius: 19px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .accountDialog :global(header) { gap: 10px; margin-bottom: 20px; }
+  .accountDialog :global(h2) { font-size: 22px; }
+  .accountDialog :global(.account-edit-field input) { box-sizing: border-box; width: 100%; min-width: 0; height: 48px; font-size: 16px; }
+  .accountDialog :global(footer) { flex-wrap: wrap; gap: 8px; }
+  .accountDialog :global(footer button) { min-height: 44px; }
+}
+
+@media (max-width: 360px) {
+  .modalBackdrop :global(.modal-card),
+  .modalBackdrop :global(.modal-card:has(#confirmFolder)),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput)) { padding: 19px 14px; }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) .color-options),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) .color-options) { grid-template-columns: repeat(5, 30px); grid-auto-rows: 30px; gap: 7px; }
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) .color-options label),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) .color-options label),
+  .modalBackdrop :global(.modal-card:has(#confirmFolder) .color-options span),
+  .modalBackdrop :global(.modal-card:has(#chatTitleInput) .color-options span) { width: 30px; height: 30px; }
+  .modalBackdrop :global(.modal-card .modal-actions button) { flex: 1 1 auto; }
+}
