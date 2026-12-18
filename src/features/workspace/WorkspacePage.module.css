@@ -365,3 +365,65 @@
   .workspace :global(.messages) { padding-block: 8px; }
   .workspace :global(.composer-wrap > small) { display: none; }
 }
+
+/* The mobile back action lives in the chat header, beside the current folder. */
+.workspace :global(.chat-heading) { display: flex; align-items: center; min-width: 0; gap: 9px; }
+.workspace :global(.chat-title-copy) { min-width: 0; }
+.workspace :global(.workspace-mobile-back) { display: none; }
+
+@media (max-width: 760px) {
+  .workspace :global(.chat-header) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 68px;
+    height: auto;
+    padding: 7px 10px;
+    gap: 7px;
+  }
+  .workspace :global(.chat-heading) { gap: 7px; }
+  .workspace :global(.workspace-mobile-back) {
+    display: grid;
+    flex: 0 0 38px;
+    place-items: center;
+    width: 38px;
+    height: 40px;
+    border: 1px solid #e3e1d9;
+    border-radius: 10px;
+    background: #fff;
+    color: #454a42;
+    font-size: 22px;
+    line-height: 1;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .workspace :global(.workspace-mobile-back:active) { background: #f0efe9; }
+  .workspace :global(.chat-title-copy) { flex: 1 1 auto; }
+  .workspace :global(.chat-title-copy p) { font-size: 8px; }
+  .workspace :global(.chat-title-copy h2) { font-size: 14px; }
+  .workspace :global(.chat-actions) { display: flex; flex: none; gap: 4px; }
+  .workspace :global(.chat-actions .icon-btn) {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 38px;
+    border-color: #e3e1d9;
+    background: #fff;
+    font-size: 15px;
+  }
+  .workspace :global(.workspace-left > .back-btn) { display: none; }
+  .workspace :global(.panel-title) { min-width: 0; gap: 8px; }
+  .workspace :global(.panel-title > div) { min-width: 0; }
+  .workspace :global(.mini-add) { flex: 0 0 40px; width: 40px; height: 40px; }
+  .workspace :global(.new-chat-btn) { min-height: 42px; padding: 10px; font-size: 14px; }
+  .workspace :global(.text-btn) { min-height: 42px; padding: 10px 4px; font-size: 13px; }
+  .workspace :global(.todo-row) { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; }
+  .workspace :global(.todo-row button) { flex: none; min-width: 36px; min-height: 36px; }
+  .workspace :global(.notes-actions) { flex-wrap: wrap; }
+}
+
+@media (max-width: 360px) {
+  .workspace :global(.chat-header) { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding-inline: 7px; }
+  .workspace :global(.chat-heading) { gap: 5px; }
+  .workspace :global(.workspace-mobile-back) { flex-basis: 34px; width: 34px; height: 38px; }
+  .workspace :global(.chat-title-copy p) { display: none; }
+  .workspace :global(.chat-actions) { gap: 3px; }
+  .workspace :global(.chat-actions .icon-btn) { flex-basis: 31px; width: 31px; height: 36px; }
+}
