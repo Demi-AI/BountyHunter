@@ -72,10 +72,13 @@ export default function App() {
       document.querySelector('#accountMenuEmail')!.textContent = user.email;
       document.querySelector('#profileInitial')!.textContent = [...user.name][0] || '獎';
       if (!started) {
+        // Do not start the editor when cloud hydration fails. The legacy controller
+        // persists on render, so opening it with stale or empty local data could
+        // overwrite the account's cloud copy.
         try {
           await hydrateCloudData(user);
         } catch {
-          // Keep the local copy available if the database is temporarily unreachable.
+          throw new Error('目前無法確認雲端資料，請檢查網路後重新整理再試。為避免覆蓋資料，暫時無法開啟工作區。');
         }
         if (!active) return;
         started = true;
@@ -199,7 +202,11 @@ export default function App() {
       if (!response.ok) throw new Error('signed out');
       const result = await response.json();
       await startApp(result.user as AppUser);
-    }).catch(() => { authScreen.classList.remove('hidden'); appShell.classList.add('hidden'); });
+    }).catch((error) => {
+      authScreen.classList.remove('hidden');
+      appShell.classList.add('hidden');
+      if (error instanceof Error && error.message !== 'signed out') authError.textContent = error.message;
+    });
     return () => {
       active = false;
       listenerController.abort();
