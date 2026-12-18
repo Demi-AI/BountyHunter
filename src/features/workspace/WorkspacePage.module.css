@@ -131,3 +131,19 @@
   .workspace :global(.todo-row small) { overflow-wrap: anywhere; }}
 .workspace :global(.notes-panel){container-name:notes-panel;container-type:inline-size}
 @container notes-panel (max-width:420px){.workspace :global(.notes-panel .panel-title){display:flex;align-items:center;justify-content:space-between;gap:8px}.workspace :global(.notes-panel .panel-title>div){min-width:0;flex:0 0 auto;gap:8px}.workspace :global(.notes-panel .panel-title>div>b){font-size:13px;white-space:nowrap}.workspace :global(.notes-panel #savedStatus){display:block;flex:0 1 auto;min-width:0;margin-left:auto;text-align:right;white-space:normal;line-height:1.4;overflow-wrap:anywhere;font-size:11px!important}}
+
+@media (max-width: 1500px) and (min-width: 761px) {
+  .workspace :global(.workspace-right) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+  .workspace :global(.workspace-right > .todo-panel),
+  .workspace :global(.workspace-right > .notes-panel) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+  }
+}
