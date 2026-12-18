@@ -1,0 +1,351 @@
+import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createReadStream } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createPublicKey, randomBytes, scrypt as scryptCallback, timingSafeEqual, verify as verifySignature } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import OpenCC from 'opencc-js';
+
+const runFile = promisify(execFile);
+const scrypt = promisify(scryptCallback);
+const ocrScript = fileURLToPath(new URL('./ocr.swift', import.meta.url));
+const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+const authFile = resolve(process.env.ACCOUNT_FILE || fileURLToPath(new URL('./data/accounts.json', import.meta.url)));
+const staticRoot = join(projectRoot, 'dist');
+const googleClientId = '997833592060-rucgjao05ie75qovd9k5f9ciev5nbs8d.apps.googleusercontent.com';
+const toTraditionalChinese = OpenCC.Converter({ from: 'cn', to: 'twp' });
+const sessions = new Map();
+let accounts = [];
+let googleSigningKeys = [];
+let googleSigningKeysExpiresAt = 0;
+try {
+  accounts = JSON.parse(await readFile(authFile, 'utf8'));
+  if (!Array.isArray(accounts)) throw new Error('帳號資料格式錯誤');
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
+
+async function saveAccounts() {
+  await mkdir(dirname(authFile), { recursive: true });
+  const temporaryFile = `${authFile}.${process.pid}.tmp`;
+  await writeFile(temporaryFile, JSON.stringify(accounts, null, 2), { mode: 0o600 });
+  await rename(temporaryFile, authFile);
+}
+function cookieValue(req, name) {
+  return (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith(`${name}=`))?.slice(name.length + 1);
+}
+function currentUser(req) {
+  const token = cookieValue(req, 'bh_session');
+  const session = sessions.get(token);
+  if (session && session.expiresAt <= Date.now()) {
+    sessions.delete(token);
+    return undefined;
+  }
+  return accounts.find(account => account.id === session?.userId);
+}
+function publicUser(account) { return { id: account.id, email: account.email, name: account.name }; }
+async function getGoogleSigningKey(kid) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt || Date.now() >= googleSigningKeysExpiresAt || !googleSigningKeys.length) {
+      const response = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+      if (!response.ok) throw Object.assign(new Error('目前無法驗證 Google 身分，請稍後再試'), { status: 503 });
+      const body = await response.json();
+      googleSigningKeys = Array.isArray(body.keys) ? body.keys : [];
+      const maxAge = Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/)?.[1] || 300);
+      googleSigningKeysExpiresAt = Date.now() + maxAge * 1000;
+    }
+    const key = googleSigningKeys.find(item => item.kid === kid && item.kty === 'RSA');
+    if (key) return key;
+    googleSigningKeysExpiresAt = 0;
+  }
+  throw Object.assign(new Error('Google 登入憑證已過期或無效，請重新登入'), { status: 401 });
+}
+async function verifyGoogleCredential(token) {
+  if (typeof token !== 'string' || token.length > 16000) throw Object.assign(new Error('Google 登入憑證無效，請重新登入'), { status: 401 });
+  const [encodedHeader, encodedPayload, encodedSignature, ...extra] = token.split('.');
+  if (!encodedHeader || !encodedPayload || !encodedSignature || extra.length) throw Object.assign(new Error('Google 登入憑證格式錯誤'), { status: 401 });
+  let header;
+  let claims;
+  try {
+    header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8'));
+    claims = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('Google 登入憑證格式錯誤'), { status: 401 });
+  }
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw Object.assign(new Error('Google 登入憑證簽章不正確'), { status: 401 });
+  const key = await getGoogleSigningKey(header.kid);
+  const validSignature = verifySignature('RSA-SHA256', Buffer.from(`${encodedHeader}.${encodedPayload}`), createPublicKey({ key, format: 'jwk' }), Buffer.from(encodedSignature, 'base64url'));
+  const now = Math.floor(Date.now() / 1000);
+  const issuerValid = claims.iss === 'https://accounts.google.com' || claims.iss === 'accounts.google.com';
+  const audienceValid = claims.aud === googleClientId;
+  if (!validSignature || !issuerValid || !audienceValid || !Number.isFinite(claims.exp) || claims.exp <= now || !Number.isFinite(claims.iat) || claims.iat > now + 60 || typeof claims.sub !== 'string' || !claims.sub || typeof claims.email !== 'string' || !claims.email || claims.email_verified !== true) {
+    throw Object.assign(new Error('Google 身分驗證失敗，請確認登入帳號後再試'), { status: 401 });
+  }
+  return { sub: String(claims.sub), email: String(claims.email).trim().toLowerCase(), name: String(claims.name || claims.email.split('@')[0]).trim().slice(0, 40) };
+}
+function setSession(res, account) {
+  const token = randomBytes(32).toString('base64url');
+  sessions.set(token, { userId: account.id, expiresAt: Date.now() + 30 * 86400000 });
+  const sameSite = process.env.COOKIE_SAME_SITE || 'Lax';
+  const secure = process.env.NODE_ENV === 'production' || sameSite.toLowerCase() === 'none' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `bh_session=${token}; HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=2592000${secure}`);
+}
+
+async function readJson(req, maxBytes) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (Buffer.byteLength(raw) > maxBytes) throw Object.assign(new Error('內容過大'), { status: 413 });
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw Object.assign(new Error('請求資料格式錯誤'), { status: 400 });
+  }
+}
+
+async function recognizeText(filePath, extension, tempDir) {
+  if (process.platform === 'darwin') {
+    const { stdout } = await runFile('swift', [ocrScript, filePath], {
+      timeout: 180_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, DEVELOPER_DIR: process.env.DEVELOPER_DIR },
+    });
+    return stdout.trim();
+  }
+
+  let imagePaths;
+  if (extension === '.pdf') {
+    const prefix = join(tempDir, 'page');
+    await runFile('pdftoppm', ['-f', '1', '-l', '20', '-r', '180', '-png', filePath, prefix], { timeout: 180_000, maxBuffer: 2 * 1024 * 1024 });
+    imagePaths = (await readdir(tempDir)).filter(name => /^page-\d+\.png$/.test(name)).sort().map(name => join(tempDir, name));
+  } else {
+    let imagePath = filePath;
+    if (extension === '.heic') {
+      imagePath = join(tempDir, 'converted.png');
+      await runFile('heif-convert', [filePath, imagePath], { timeout: 60_000, maxBuffer: 2 * 1024 * 1024 });
+    }
+    imagePaths = [imagePath];
+  }
+
+  const texts = [];
+  for (const imagePath of imagePaths) {
+    const { stdout } = await runFile('tesseract', [imagePath, 'stdout', '-l', 'chi_tra+eng', '--psm', '3'], { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
+    texts.push(stdout.trim());
+  }
+  return texts.filter(Boolean).join('\n\n');
+}
+
+const server = createServer(async (req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(',').map(origin => origin.trim());
+  const origin = req.headers.origin;
+  res.setHeader('Vary', 'Origin');
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+  if (req.method === 'OPTIONS') return res.writeHead(origin && !allowedOrigins.includes(origin) ? 403 : 204).end();
+
+  if (req.url === '/healthz' && req.method === 'GET') {
+    return res.writeHead(200).end(JSON.stringify({ status: 'ok', aiConfigured: Boolean(process.env.LLM_URL && process.env.LLM_MODEL) }));
+  }
+
+  if (req.url === '/api/health') {
+    return res.writeHead(200).end(JSON.stringify({ ready: Boolean(process.env.LLM_URL && process.env.LLM_MODEL) }));
+  }
+
+  if (req.url === '/api/auth/me' && req.method === 'GET') {
+    const account = currentUser(req);
+    return res.writeHead(account ? 200 : 401).end(JSON.stringify(account ? { user: publicUser(account) } : { error: '尚未登入' }));
+  }
+
+  if (req.url === '/api/auth/profile' && req.method === 'PATCH') {
+    try {
+      const account = currentUser(req);
+      if (!account) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
+      const data = await readJson(req, 4 * 1024);
+      const name = String(data.name || '').trim();
+      if (!name) return res.writeHead(400).end(JSON.stringify({ error: '顯示名稱不能空白' }));
+      if ([...name].length > 40) return res.writeHead(400).end(JSON.stringify({ error: '顯示名稱最多 40 個字' }));
+      account.name = name;
+      await saveAccounts();
+      return res.writeHead(200).end(JSON.stringify({ user: publicUser(account) }));
+    } catch (error) {
+      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || '帳號資料更新失敗' }));
+    }
+  }
+
+  if (req.url === '/api/auth/google' && req.method === 'POST') {
+    try {
+      const data = await readJson(req, 20 * 1024);
+      const identity = await verifyGoogleCredential(data.credential);
+      let account = accounts.find(item => item.googleSub === identity.sub);
+      if (!account) {
+        account = accounts.find(item => item.email === identity.email);
+        if (account) {
+          return res.writeHead(409).end(JSON.stringify({ error: '這個電子郵件已有帳號，請先使用原本的登入方式。' }));
+        }
+        account = { id: randomBytes(16).toString('hex'), email: identity.email, name: identity.name, googleSub: identity.sub, provider: 'google', createdAt: new Date().toISOString() };
+        accounts.push(account);
+        await saveAccounts();
+      }
+      setSession(res, account);
+      return res.writeHead(200).end(JSON.stringify({ user: publicUser(account) }));
+    } catch (error) {
+      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || 'Google 登入失敗' }));
+    }
+  }
+
+  if (req.url === '/api/auth/register' && req.method === 'POST') {
+    try {
+      const data = await readJson(req, 16 * 1024);
+      const email = String(data.email || '').trim().toLowerCase();
+      const password = String(data.password || '');
+      const name = String(data.name || '').trim().slice(0, 40) || email.split('@')[0];
+      if (!/^\S+@\S+\.\S+$/.test(email)) return res.writeHead(400).end(JSON.stringify({ error: '請輸入有效的電子郵件地址' }));
+      if (password.length < 8) return res.writeHead(400).end(JSON.stringify({ error: '密碼至少需要 8 個字元' }));
+      if (accounts.some(account => account.email === email)) return res.writeHead(409).end(JSON.stringify({ error: '這個電子郵件已經註冊' }));
+      const salt = randomBytes(16).toString('hex');
+      const passwordHash = (await scrypt(password, salt, 64)).toString('hex');
+      const account = { id: randomBytes(16).toString('hex'), email, name, salt, passwordHash, createdAt: new Date().toISOString() };
+      accounts.push(account);
+      await saveAccounts();
+      setSession(res, account);
+      return res.writeHead(201).end(JSON.stringify({ user: publicUser(account) }));
+    } catch (error) {
+      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || '建立帳號失敗' }));
+    }
+  }
+
+  if (req.url === '/api/auth/login' && req.method === 'POST') {
+    try {
+      const data = await readJson(req, 16 * 1024);
+      const email = String(data.email || '').trim().toLowerCase();
+      const password = String(data.password || '');
+      const account = accounts.find(item => item.email === email);
+      if (!account) return res.writeHead(401).end(JSON.stringify({ error: '電子郵件或密碼不正確' }));
+      const candidate = Buffer.from(await scrypt(password, account.salt, 64));
+      const expected = Buffer.from(account.passwordHash, 'hex');
+      if (candidate.length !== expected.length || !timingSafeEqual(candidate, expected)) return res.writeHead(401).end(JSON.stringify({ error: '電子郵件或密碼不正確' }));
+      setSession(res, account);
+      return res.writeHead(200).end(JSON.stringify({ user: publicUser(account) }));
+    } catch (error) {
+      return res.writeHead(error.status || 500).end(JSON.stringify({ error: error.message || '登入失敗' }));
+    }
+  }
+
+  if (req.url === '/api/auth/logout' && req.method === 'POST') {
+    const token = cookieValue(req, 'bh_session');
+    if (token) sessions.delete(token);
+    res.setHeader('Set-Cookie', 'bh_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+    return res.writeHead(200).end(JSON.stringify({ ok: true }));
+  }
+
+  if (req.url === '/api/ocr' && req.method === 'POST') {
+    if (!currentUser(req)) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
+    let tempDir;
+    try {
+      const data = await readJson(req, 26 * 1024 * 1024);
+      const encodedFile = data.file || data.pdf;
+      if (typeof encodedFile !== 'string' || !encodedFile) throw Object.assign(new Error('沒有收到檔案'), { status: 400 });
+      const fileBytes = Buffer.from(encodedFile, 'base64');
+      if (!fileBytes.length || fileBytes.length > 18 * 1024 * 1024) {
+        throw Object.assign(new Error('檔案不可空白或超過 18 MB'), { status: 413 });
+      }
+      const extension = extname(String(data.name || 'upload.pdf')).toLowerCase();
+      if (!['.pdf', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.heic'].includes(extension)) {
+        throw Object.assign(new Error('OCR 僅支援 PDF、PNG、JPG、TIFF 與 HEIC'), { status: 415 });
+      }
+      tempDir = await mkdtemp(join(tmpdir(), 'bounty-hunter-ocr-'));
+      const filePath = join(tempDir, `upload${extension}`);
+      await writeFile(filePath, fileBytes);
+      const text = await recognizeText(filePath, extension, tempDir);
+      if (!text) throw Object.assign(new Error('OCR 沒有辨識到文字，請確認 PDF 頁面清晰且方向正確。'), { status: 422 });
+      return res.writeHead(200).end(JSON.stringify({ text }));
+    } catch (error) {
+      const detail = error.stderr?.trim() || error.message || 'OCR 處理失敗';
+      const message = error.code === 'ENOENT'
+        ? `此伺服器缺少 OCR 執行工具（${process.platform === 'darwin' ? 'Swift' : 'Tesseract、Poppler 或 HEIC 解碼器'}）。`
+        : String(detail).slice(0, 500);
+      return res.writeHead(error.status || 422).end(JSON.stringify({ error: message }));
+    } finally {
+      if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  if (req.url === '/api/chat' && req.method === 'POST') {
+    try {
+      if (!currentUser(req)) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
+      const data = await readJson(req, 1024 * 1024);
+      if (!process.env.LLM_URL || !process.env.LLM_MODEL) {
+        return res.writeHead(503).end(JSON.stringify({ error: '請設定 LLM_URL、LLM_MODEL 與 LLM_API_KEY' }));
+      }
+      const configuredUrl = process.env.LLM_URL.replace(/\/+$/, '');
+      const chatUrl = /\/chat\/completions$/i.test(configuredUrl) ? configuredUrl : `${configuredUrl}/chat/completions`;
+      const upstream = await fetch(chatUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(process.env.LLM_API_KEY ? { Authorization: `Bearer ${process.env.LLM_API_KEY}` } : {}),
+        },
+        body: JSON.stringify({
+          model: process.env.LLM_MODEL,
+          stream: false,
+          messages: [
+            { role: 'system', content: '你是參賽簡章規劃小幫手。根據提供的競賽文件回答；文件沒有明確說明時，請指出需要確認，不要猜測。過去對話中的日期或規定若未由本次提供的文件證實，不可當作事實。多欄資料或時程請以 Markdown 表格呈現，並使用清楚標題與條列。' },
+            ...(data.files || []).map(file => ({ role: 'system', content: `文件 ${file.name}: ${file.text}` })),
+            { role: 'system', content: '最高優先級語言規則：所有回覆一律使用臺灣繁體中文與臺灣常用詞彙，絕不可輸出簡體中文。即使使用者、對話或上傳文件含有簡體中文，也要先轉換成繁體中文再回答；引用內容亦請轉為繁體中文。回覆完成後，輸出前逐字自我檢查：找出所有簡體字並改成繁體，確認全文沒有簡體中文後才能送出。' },
+            ...(data.messages || []),
+          ],
+        }),
+      });
+      let result;
+      try { result = await upstream.json(); } catch { result = {}; }
+      if (!upstream.ok) {
+        const detail = result.error?.message || result.message || result.error || '模型服務拒絕請求';
+        return res.writeHead(502).end(JSON.stringify({ error: `模型服務回應 ${upstream.status}：${String(detail).slice(0, 500)}` }));
+      }
+      const rawReply = result.choices?.[0]?.message?.content || result.message?.content || '模型沒有回傳內容';
+      const reply = typeof rawReply === 'string' ? toTraditionalChinese(rawReply) : rawReply;
+      return res.writeHead(200).end(JSON.stringify({ reply }));
+    } catch (error) {
+      const status = error.status || 502;
+      const detail = error.status ? error.message : `無法連線到模型服務：${String(error.message || '請檢查 LLM_URL 與網路連線').slice(0, 300)}`;
+      return res.writeHead(status).end(JSON.stringify({ error: detail }));
+    }
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(404).end(JSON.stringify({ error: 'Not found' }));
+  if (req.url?.startsWith('/api/')) return res.writeHead(404).end(JSON.stringify({ error: 'Not found' }));
+
+  let pathname;
+  try { pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname); }
+  catch { return res.writeHead(400).end(JSON.stringify({ error: 'Invalid path' })); }
+  const requestedFile = resolve(staticRoot, `.${pathname}`);
+  let filePath = requestedFile.startsWith(`${staticRoot}/`) || requestedFile === staticRoot ? requestedFile : '';
+  try {
+    if (!filePath || !(await stat(filePath)).isFile()) throw new Error('not found');
+  } catch {
+    if (extname(pathname)) return res.writeHead(404).end(JSON.stringify({ error: 'Not found' }));
+    filePath = join(staticRoot, 'index.html');
+  }
+  const contentTypes = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.ico': 'image/x-icon', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.pdf': 'application/pdf', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+  res.setHeader('Content-Type', contentTypes[extname(filePath)] || 'application/octet-stream');
+  res.setHeader('Cache-Control', pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+  if (req.method === 'HEAD') return res.writeHead(200).end();
+  res.writeHead(200);
+  return createReadStream(filePath).pipe(res);
+});
+
+const apiHost = process.env.API_HOST || '127.0.0.1';
+const apiPort = Number(process.env.PORT || process.env.API_PORT || 3001);
+server.listen(apiPort, apiHost, () => console.log(`BountyHunter API listening on ${apiHost}:${apiPort}`));

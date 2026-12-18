@@ -1,0 +1,11 @@
+:root {
+  --ink: #20231f;
+  --muted: #777a73;
+  --line: #e8e6df;
+  --paper: #f6f5f0;
+  --white: #fff;
+  --orange: #f0673c;
+  --orange-dark: #d8522b;
+  --green: #64775c;
+  --shadow: 0 18px 55px rgba(35, 35, 28, 0.09);
+}

@@ -1,0 +1,1 @@
+export type Task={id:string;text:string;done:boolean;completedAt?:string};export type Competition={id:string;name:string;deadline:string;color:string;files:string[];notes:string;tasks:Task[]};export type ChatMessage={role:'user'|'assistant';content:string};export type Chat={id:string;name:string;messages:ChatMessage[]};

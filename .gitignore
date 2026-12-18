@@ -1,0 +1,6 @@
+.env*
+!.env.example
+node_modules/
+dist/
+*.tsbuildinfo
+server/data/accounts.json
