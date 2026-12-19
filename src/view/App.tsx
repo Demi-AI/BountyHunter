@@ -44,12 +44,15 @@ export default function App() {
         if (existingLocal && Number.isFinite(localUpdatedAt) && Number.isFinite(cloudUpdatedAt) && localUpdatedAt > cloudUpdatedAt) {
           const localSync = await fetch(`${api}/data`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: JSON.parse(existingLocal) }) });
           if (!localSync.ok) throw new Error('無法同步此裝置較新的競賽資料');
+          const synced = await localSync.json() as { updatedAt?: string };
+          if (synced.updatedAt) localStorage.setItem(localUpdatedAtKey, synced.updatedAt);
           return;
         }
         localStorage.setItem(storageKey, JSON.stringify(result.state));
         if (result.updatedAt) localStorage.setItem(localUpdatedAtKey, result.updatedAt);
         return;
       }
+      if (result.updatedAt) localStorage.setItem(localUpdatedAtKey, result.updatedAt);
       if (existingLocal) {
         const localState = JSON.parse(existingLocal);
         const migration = await fetch(`${api}/data`, {
@@ -59,6 +62,8 @@ export default function App() {
           body: JSON.stringify({ state: localState }),
         });
         if (!migration.ok) throw new Error('無法將此裝置的競賽資料匯入雲端');
+        const migrated = await migration.json() as { updatedAt?: string };
+        if (migrated.updatedAt) localStorage.setItem(localUpdatedAtKey, migrated.updatedAt);
       }
     };
 

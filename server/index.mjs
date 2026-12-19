@@ -312,14 +312,15 @@ const server = createServer(async (req, res) => {
         return res.writeHead(400).end(JSON.stringify({ error: '競賽資料格式無效' }));
       }
       const updatedAt = new Date();
-      await appDataCollection.updateOne(
-        { accountId: account.id },
-        { $set: { state, updatedAt }, $setOnInsert: { accountId: account.id } },
-        { upsert: true },
-      );
+      const expectedUpdatedAt = data?.expectedUpdatedAt ? new Date(data.expectedUpdatedAt) : null;
+      if (expectedUpdatedAt && Number.isNaN(expectedUpdatedAt.getTime())) return res.writeHead(400).end(JSON.stringify({ error: '資料版本格式無效' }));
+      const filter = { accountId: account.id, ...(expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : { updatedAt: { $exists: false } }) };
+      const saved = await appDataCollection.findOneAndUpdate(filter, { $set: { state, updatedAt }, $setOnInsert: { accountId: account.id } }, { upsert: !expectedUpdatedAt, returnDocument: 'after' });
+      if (!saved) return res.writeHead(409).end(JSON.stringify({ error: '資料已在其他裝置更新，請重新載入最新版本後再編輯。' }));
       return res.writeHead(200).end(JSON.stringify({ ok: true, updatedAt }));
     } catch (error) {
       const status = error.status || 500;
+      if (error.code === 11000) return res.writeHead(409).end(JSON.stringify({ error: '資料已在其他裝置更新，請重新載入最新版本後再編輯。' }));
       return res.writeHead(status).end(JSON.stringify({ error: status === 413 ? '資料量超過雲端保存上限' : '雲端資料保存失敗，資料仍保留在目前裝置' }));
     }
   }
