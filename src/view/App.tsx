@@ -42,7 +42,7 @@ export default function App() {
         const localUpdatedAt = Date.parse(localStorage.getItem(localUpdatedAtKey) || '');
         const cloudUpdatedAt = Date.parse(result.updatedAt || '');
         if (existingLocal && Number.isFinite(localUpdatedAt) && Number.isFinite(cloudUpdatedAt) && localUpdatedAt > cloudUpdatedAt) {
-          const localSync = await fetch(`${api}/data`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: JSON.parse(existingLocal) }) });
+          const localSync = await fetch(`${api}/data`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: JSON.parse(existingLocal), expectedUpdatedAt: result.updatedAt }) });
           if (!localSync.ok) throw new Error('無法同步此裝置較新的競賽資料');
           const synced = await localSync.json() as { updatedAt?: string };
           if (synced.updatedAt) localStorage.setItem(localUpdatedAtKey, synced.updatedAt);
