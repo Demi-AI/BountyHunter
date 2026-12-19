@@ -279,21 +279,21 @@ const server = createServer(async (req, res) => {
         if (previous) await fileBucket.delete(previous._id);
         return res.writeHead(200).end(JSON.stringify({ ok: true }));
       }
-      const content = await readBuffer(req, 18 * 1024 * 1024);
+      const content = await readBuffer(req, 50 * 1024 * 1024);
       if (!content.length) return res.writeHead(400).end(JSON.stringify({ error: '檔案不可空白' }));
       const accountSize = await fileMetadataCollection.aggregate([
         { $match: { 'metadata.accountId': account.id } },
         { $group: { _id: null, total: { $sum: '$length' } } },
       ]).toArray();
       const total = Number(accountSize[0]?.total || 0) - Number(previous?.length || 0) + content.length;
-      if (total > 100 * 1024 * 1024) return res.writeHead(413).end(JSON.stringify({ error: '雲端附件已達每帳號 100 MB 上限，請先移除不需要的檔案。' }));
+      if (total > 250 * 1024 * 1024) return res.writeHead(413).end(JSON.stringify({ error: '雲端附件已達每帳號 250 MB 上限，請先移除不需要的檔案。' }));
       const upload = fileBucket.openUploadStream(name, { metadata: { accountId: account.id, folderId, contentType: req.headers['content-type'] || 'application/octet-stream' } });
       await new Promise((resolve, reject) => { upload.once('finish', resolve); upload.once('error', reject); upload.end(content); });
       if (previous) await fileBucket.delete(previous._id);
       return res.writeHead(200).end(JSON.stringify({ ok: true, size: content.length }));
     } catch (error) {
       const status = error.status || 500;
-      return res.writeHead(status).end(JSON.stringify({ error: status === 413 ? '單一附件不可超過 18 MB' : '雲端附件處理失敗' }));
+      return res.writeHead(status).end(JSON.stringify({ error: status === 413 ? '單一附件不可超過 50 MB' : '雲端附件處理失敗' }));
     }
   }
 
@@ -511,14 +511,13 @@ const server = createServer(async (req, res) => {
     if (!await currentUser(req)) return res.writeHead(401).end(JSON.stringify({ error: '登入狀態已失效，請重新登入' }));
     let tempDir;
     try {
-      const data = await readJson(req, 26 * 1024 * 1024);
-      const encodedFile = data.file || data.pdf;
-      if (typeof encodedFile !== 'string' || !encodedFile) throw Object.assign(new Error('沒有收到檔案'), { status: 400 });
-      const fileBytes = Buffer.from(encodedFile, 'base64');
-      if (!fileBytes.length || fileBytes.length > 18 * 1024 * 1024) {
-        throw Object.assign(new Error('檔案不可空白或超過 18 MB'), { status: 413 });
+      const fileBytes = await readBuffer(req, 50 * 1024 * 1024);
+      if (!fileBytes.length) throw Object.assign(new Error('沒有收到檔案'), { status: 400 });
+      const fileName = decodeURIComponent(String(req.headers['x-file-name'] || 'upload.pdf'));
+      if (fileBytes.length > 50 * 1024 * 1024) {
+        throw Object.assign(new Error('檔案不可超過 OCR 50 MB 上限'), { status: 413 });
       }
-      const extension = extname(String(data.name || 'upload.pdf')).toLowerCase();
+      const extension = extname(fileName).toLowerCase();
       if (!['.pdf', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.heic'].includes(extension)) {
         throw Object.assign(new Error('OCR 僅支援 PDF、PNG、JPG、TIFF 與 HEIC'), { status: 415 });
       }

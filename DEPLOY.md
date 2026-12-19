@@ -17,7 +17,7 @@ Atlas Free cluster 提供 512 MB 儲存；若 30 天都沒有連線，Atlas 會�
 3. 建立服務後，複製 Render 顯示的 outbound IP CIDR 到 Atlas Network Access，等 Render 部署完成。
 4. 在 Google Cloud Console 的 OAuth 用戶端，將 Render 網址加入 **Authorized JavaScript origins**，再測試註冊、登入、AI 對話與 OCR。
 
-帳號、工作階段、競賽資料、聊天與原始附件使用 MongoDB。既有瀏覽器資料會在第一次登入時匯入雲端；原始附件會從該裝置的 IndexedDB 補上傳，請首次登入後保持頁面開啟直到同步完成。每個帳號的雲端附件上限為 100 MB，單一檔案上限為 18 MB；Atlas Free cluster 整體容量為 512 MB。請定期檢查並刪除不需要的雲端附件，以免用盡容量。若同一帳號同時在多個裝置編輯，較晚同步的資料可能覆蓋較早版本，重要修改時請留意同步狀態。
+帳號、工作階段、競賽資料、聊天與原始附件使用 MongoDB。既有瀏覽器資料會在第一次登入時匯入雲端；原始附件會從該裝置的 IndexedDB 補上傳，請首次登入後保持頁面開啟直到同步完成。每個帳號的雲端附件上限為 250 MB，單一附件上限為 50 MB，OCR 文字辨識上限為 50 MB；Atlas Free cluster 整體容量為 512 MB，且索引也會占用空間。請定期檢查並刪除不需要的雲端附件，以免用盡容量。若同一帳號同時在多個裝置編輯，較晚同步的資料可能覆蓋較早版本，重要修改時請留意同步狀態。
 
 ## 本機開發
 
